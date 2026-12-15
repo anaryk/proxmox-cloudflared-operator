@@ -325,6 +325,8 @@ jobs:
   template:
     needs: ui
     runs-on: [self-hosted, proxmox]
+    # It takes about ten minutes; a boot that hangs fails instead of holding a runner for six hours.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
