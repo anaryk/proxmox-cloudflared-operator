@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -65,15 +66,43 @@ func TestAnEmailNamesTheUserOnlyWhenVerified(t *testing.T) {
 	require.Contains(t, why, "not verified")
 }
 
-func TestFlowsRefuseWhenFullAndKeepOnePerBrowser(t *testing.T) {
-	f, now := newFlows(2), time.Now()
-	require.True(t, f.add(&flow{id: "a", method: MethodOIDC, state: "s", created: now}, "", now))
-	require.True(t, f.add(&flow{id: "b", method: MethodOIDC, state: "s", created: now}, "a", now), "the browser's earlier flow makes room")
+func TestOneClientFloodingFlowsDoesNotBlockAnother(t *testing.T) {
+	f, now := newFlows(50, 5), time.Now()
+	add := func(id, bucket string, at time.Time) {
+		f.add(&flow{id: id, method: MethodOIDC, state: "s", bucket: bucket, created: at}, "", at)
+	}
+	add("alice", "192.0.2.7", now)
+	for i := range 1000 {
+		add(fmt.Sprintf("flood-%d", i), "198.51.100.66", now.Add(time.Duration(i)*time.Millisecond))
+	}
+	_, ok := f.take("alice", MethodOIDC, "s", now.Add(time.Minute))
+	require.True(t, ok, "the flood pushed out only its own flows")
+	require.Len(t, f.byID, 5)
+
+	// Past the cap of all clients the busiest client loses its oldest.
+	g := newFlows(6, 4)
+	for i := range 4 {
+		g.add(&flow{id: fmt.Sprintf("m-%d", i), bucket: "many", created: now.Add(time.Duration(i))}, "", now)
+	}
+	g.add(&flow{id: "x", bucket: "one", created: now}, "", now)
+	g.add(&flow{id: "y", bucket: "two", created: now}, "", now)
+	g.add(&flow{id: "z", bucket: "three", created: now}, "", now)
+	require.Len(t, g.byID, 6)
+	for _, id := range []string{"x", "y", "z"} {
+		require.Contains(t, g.byID, id)
+	}
+	require.NotContains(t, g.byID, "m-0")
+}
+
+func TestASecondStartReplacesTheFirst(t *testing.T) {
+	f, now := newFlows(10, 5), time.Now()
+	f.add(&flow{id: "a", method: MethodOIDC, state: "s", bucket: "b", created: now}, "", now)
+	f.add(&flow{id: "b", method: MethodOIDC, state: "s", bucket: "b", created: now}, "a", now)
 	_, ok := f.take("a", MethodOIDC, "s", now)
-	require.False(t, ok, "a second start drops the first")
-	require.True(t, f.add(&flow{id: "c", method: MethodOIDC, state: "s", created: now}, "", now))
-	require.False(t, f.add(&flow{id: "d", method: MethodOIDC, state: "s", created: now}, "", now), "full: refused, nobody's flow evicted")
+	require.False(t, ok)
 	_, ok = f.take("b", MethodOIDC, "s", now)
 	require.True(t, ok)
-	require.True(t, f.add(&flow{id: "e", method: MethodOIDC, state: "s", created: now.Add(flowLife)}, "", now.Add(flowLife)), "expired flows make room")
+	f.add(&flow{id: "old", bucket: "b", created: now}, "", now)
+	f.add(&flow{id: "new", bucket: "b", created: now.Add(flowLife)}, "", now.Add(flowLife))
+	require.NotContains(t, f.byID, "old", "a flow lives five minutes")
 }

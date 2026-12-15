@@ -28,7 +28,8 @@ import (
 const (
 	flowCookieName = "__Host-pco-signin-flow"
 	flowLife       = 5 * time.Minute
-	maxFlows       = 1000
+	maxFlows       = 20000 // of all clients
+	maxClientFlows = 10    // of one client address (bucket)
 )
 
 // flow is a sign-in at a provider that waits for its callback.
@@ -41,37 +42,65 @@ type flow struct {
 	verifier string // oidc: the PKCE verifier
 	redirect string // the callback address the provider was given
 	returnTo string // where the page goes once signed in
+	bucket   string // the client address it started from, as the limiter counts it
 	created  time.Time
 }
 
-// flows keep the sign-ins that wait, each for five minutes and at most max
-// of them. A start beyond max is refused: evicting the oldest would let
-// anyone who sends starts push out the sign-ins of others.
+// flows keep the sign-ins that wait, each for five minutes. A client
+// address keeps at most perClient of them, its oldest out first, so that a
+// client that sends starts pushes out only its own; past max of all clients
+// the oldest of the busiest client goes. A start is never refused.
 type flows struct {
-	max int
+	max, perClient int
 
 	mu   sync.Mutex
 	byID map[string]*flow
 }
 
-func newFlows(max int) *flows { return &flows{max: max, byID: map[string]*flow{}} }
+func newFlows(max, perClient int) *flows {
+	return &flows{max: max, perClient: perClient, byID: map[string]*flow{}}
+}
 
-// add keeps fl in place of the browser's earlier flow, previous, and says
-// false when max flows wait already.
-func (f *flows) add(fl *flow, previous string, now time.Time) bool {
+// add keeps fl in place of the browser's earlier flow, previous.
+func (f *flows) add(fl *flow, previous string, now time.Time) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	delete(f.byID, previous)
+	count := map[string]int{}
 	for id, o := range f.byID {
 		if now.Sub(o.created) >= flowLife {
 			delete(f.byID, id)
+			continue
 		}
+		count[o.bucket]++
 	}
-	if len(f.byID) >= f.max {
-		return false
+	for count[fl.bucket] >= f.perClient {
+		f.evictOldest(fl.bucket)
+		count[fl.bucket]--
+	}
+	for len(f.byID) >= f.max {
+		busiest := ""
+		for b, n := range count {
+			if n > count[busiest] || busiest == "" {
+				busiest = b
+			}
+		}
+		f.evictOldest(busiest)
+		count[busiest]--
 	}
 	f.byID[fl.id] = fl
-	return true
+}
+
+func (f *flows) evictOldest(bucket string) {
+	var oldest *flow
+	for _, o := range f.byID {
+		if o.bucket == bucket && (oldest == nil || o.created.Before(oldest.created)) {
+			oldest = o
+		}
+	}
+	if oldest != nil {
+		delete(f.byID, oldest.id)
+	}
 }
 
 // take removes the flow id of method and returns it, when it is there, not
@@ -138,11 +167,8 @@ func (a *Auth) startFlow(c *gin.Context, fl *flow, to string) {
 		return
 	}
 	now := a.cfg.Now()
-	fl.id, fl.created = id, now
-	if !a.flows.add(fl, cookieValue(c.Request, flowCookieName), now) {
-		a.flowFailed(c, fl.method, wire.SignInErrorLimited)
-		return
-	}
+	fl.id, fl.created, fl.bucket = id, now, bucket(client(c.Request))
+	a.flows.add(fl, cookieValue(c.Request, flowCookieName), now)
 	http.SetCookie(c.Writer, flowCookie(id))
 	c.Header("Cache-Control", "no-store")
 	c.Redirect(http.StatusFound, to)

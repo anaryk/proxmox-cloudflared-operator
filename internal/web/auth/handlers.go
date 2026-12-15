@@ -153,7 +153,7 @@ func New(p PVE, cfg Config) *Auth {
 		starts:   newLimiter(maxLimitedPeers),
 		methods:  enabled(cfg),
 		privs:    privs,
-		flows:    newFlows(maxFlows),
+		flows:    newFlows(maxFlows, maxClientFlows),
 	}
 	if a.login == nil {
 		// Nothing to sign in at: only what the browser presents.
