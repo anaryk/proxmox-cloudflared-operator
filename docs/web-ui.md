@@ -77,6 +77,23 @@ The page is built for Chrome and Edge 120, Firefox 115 and Safari 17, and later 
 
 ![The sign-in on a node: with the session of Proxmox VE in the same browser, or with an API token, and the pveum lines that give a user or a token the rights pco asks for](images/ui-signin-light.png)
 
+Which of these ways the page offers depends on the profile and on `PCO_WEB_SIGNIN`:
+
+| Way | On a node | In the appliance |
+|---|---|---|
+| The session of Proxmox VE in the same browser (`ticket`) | on | not offered: the browser has no session for the appliance's address |
+| The user, realm and password of Proxmox VE (`password`) | off; `PCO_WEB_SIGNIN` turns it on | on |
+| An openid realm of Proxmox VE (`openid`) | on, while the cluster has such a realm | on, while the cluster has such a realm |
+| An OpenID Connect provider of pco's own (`oidc`) | on once it is set up | on once it is set up |
+| An API token of Proxmox VE (`token`) | on | on |
+
+`PCO_WEB_SIGNIN` in `/etc/default/pco-web` lists the ways that are on, separated by commas, and
+turns every other one off; the calls of a way that is off are not there at all. For example,
+`PCO_WEB_SIGNIN=openid,oidc` leaves only the providers, with no password or token to guess.
+A name the profile cannot offer, such as `ticket` in the appliance or `oidc` without a provider,
+stops `pco web` with an error that says why. See [Through an OpenID Connect
+provider](#through-an-openid-connect-provider).
+
 ### Who may do what
 
 The role comes from the privileges of the user, or of the token, on the path `/` of Proxmox VE:
@@ -87,9 +104,12 @@ The role comes from the privileges of the user, or of the token, on the path `/`
 | `Sys.Audit`, without `Sys.Modify` | reader | look, run a diagnosis and the doctor, export the events and the settings |
 | neither | none | nothing: the sign-in is refused, and the page says `This user has no Sys.Audit on /: pco cannot show it anything.` |
 
-The sign-in page has the lines that give these rights, to run on the node. For a reader, the
-built-in role `PVEAuditor`, which also holds the `VM.Audit` that says which guests the reader
-may see:
+`PCO_WEB_READER_PRIVILEGE` and `PCO_WEB_ADMIN_PRIVILEGE` name other privileges on `/` for the
+two roles, for example a role of your own made for pco; the refusals then name them. The
+privileges a reader needs to see the guests are those of Proxmox VE all the same: a reader sees
+the guests `cluster/resources` lists for them. These lines give the rights, to run on the node.
+For a reader, the built-in role `PVEAuditor`, which also holds the `VM.Audit` that says which
+guests the reader may see:
 
     pveum acl modify / --roles PVEAuditor --users <user>
 
@@ -195,18 +215,112 @@ did not accept the code`, as a wrong code does. Proxmox VE 8.4 was not measured.
 While the user works, pco renews the ticket the sign-in obtained every 15 minutes, as Proxmox VE's
 own page does.
 
+### Through an OpenID Connect provider
+
+There are two ways to sign in at a provider such as Keycloak, Authentik, Authgear, Entra ID or
+Google. Neither has code for any provider: what the provider is comes from its discovery
+document and from the settings.
+
+**An openid realm of Proxmox VE.** When the cluster has a realm of the type `openid` (Datacenter,
+Permissions, Realms), the sign-in page has a button for it, with the realm's comment as its
+text, or its name without one. The user is a user of Proxmox VE, so everything above holds: the
+role comes from the privileges on `/`, pco asks again as the session is used, and it renews the
+ticket every 15 minutes. pco needs no setting for it, and the realm's client, secret and scopes
+stay in Proxmox VE. The way of it:
+
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant W as pco web
+    participant P as Proxmox VE API
+    participant I as The provider of the realm
+    B->>W: GET /api/session/openid/start?realm=<realm>
+    W->>P: POST /access/openid/auth-url, the realm and pco's callback
+    P-->>W: the provider's address, with the state, nonce and PKCE of Proxmox VE
+    W-->>B: 302 to it, and the cookie __Host-pco-signin-flow
+    B->>I: sign in
+    I-->>B: 302 to https://<name>:8643/api/session/openid/callback?code&state
+    B->>W: the callback, with the cookie
+    W->>P: POST /access/openid/login, the state, the code and the callback
+    P-->>W: a ticket of user@realm
+    W->>P: GET /access/permissions?path=/
+    W-->>B: the session, and a page that goes on to where you were
+```
+
+The provider must let Proxmox VE send the browser to pco's callback: add
+`https://<the name you open pco under>:8643/api/session/openid/callback` to the redirect URIs of
+the realm's client at the provider, beside the address of Proxmox VE's own page. A user whom the
+realm creates on the first sign-in (the realm's Autocreate) has no privileges until an admin
+gives them, and is refused as any user without `Sys.Audit` is.
+
+**A provider of pco's own.** pco is then itself the client of the provider, with the
+authorization code flow, PKCE (S256), a state and a nonce, and the user is not a user of
+Proxmox VE. The groups of the provider give the role, at sign-in: a user in a group of
+`PCO_WEB_OIDC_ADMIN_GROUPS` is an admin, in one of `PCO_WEB_OIDC_READER_GROUPS` a reader, in
+neither is refused. Register a confidential client at the provider with the redirect URI
+`https://<the name you open pco under>:8643/api/session/oidc/callback`, and have the groups, or
+the roles, in the ID token. Then, in `/etc/default/pco-web`:
+
+    PCO_WEB_OIDC_ISSUER=https://id.example.com/realms/example
+    PCO_WEB_OIDC_CLIENT_ID=pco
+    PCO_WEB_OIDC_ADMIN_GROUPS=pco-admins
+    PCO_WEB_OIDC_READER_GROUPS=pco-readers
+    PCO_WEB_OIDC_LABEL=Example SSO
+
+and the client secret in a file only root reads, handed to the unit as a credential:
+
+    install -m 0600 /dev/null /etc/pco/web/oidc-client-secret
+    printf '%s\n' '<the secret>' > /etc/pco/web/oidc-client-secret
+    systemctl edit pco-web    # add the two lines below
+    [Service]
+    LoadCredential=oidc-client-secret:/etc/pco/web/oidc-client-secret
+    systemctl restart pco-web
+
+The secret is never read from the environment, and never logged. [Operations](operations.md#the-web-interface)
+lists every `PCO_WEB_OIDC_` setting: the claim that names the user and the one that holds the
+groups, which may be a name such as `https://authgear.com/claims/user/roles`, the email domains
+let in, the scopes, a CA of the provider's, and the longest life of a session.
+
+What a session of pco's own provider does not have, by design: pco cannot ask anyone again
+while it lasts. The role is the one the groups gave at sign-in, for the life of the session,
+eight hours unless `PCO_WEB_OIDC_MAX_AGE` says otherwise; a user taken out of a group at the
+provider keeps the role until then, or until `systemctl restart pco-web` ends every session. A
+reader of the provider sees every guest, as no user of Proxmox VE says which guests they may
+audit. A user of the provider is the issuer and the subject of the ID token, which the provider
+never gives anyone else; the claim only names it, under `@oidc:` and the host of the issuer, and
+changes are recorded so: `alice@oidc:idp.example.com (oidc)`. An email names the user only when
+the provider says it is verified.
+
+Both ways bind the answer of the provider to the browser that asked for it: the start sets a
+cookie, `__Host-pco-signin-flow`, that lives five minutes and is good once, and a callback
+without it, or with a state that is not its own, is refused. The cookie is `SameSite=Lax`, as
+it must come back with the provider's redirect; the session's cookie stays `SameSite=Strict`,
+which is why the callback answers with a page that goes on to where you were instead of a
+redirect. The page takes you back to the path you were on, and only to a path of pco's own. A
+failed sign-in comes back to the sign-in page with the reason:
+
+| `/signin?error=` | Means |
+|---|---|
+| `state` | no sign-in of this browser waits for this answer: it is older than five minutes, it was used, or another browser started it |
+| `denied` | the provider did not sign you in, or you said no there |
+| `refused` | Proxmox VE or pco did not accept what the provider gave: the code, or an ID token of another issuer, audience or nonce, or one that expired |
+| `forbidden` | signed in at the provider, but no role in pco: no `Sys.Audit` on `/`, no group of the lists, or an email outside `PCO_WEB_OIDC_EMAIL_DOMAINS` |
+| `unreachable` | Proxmox VE or the provider does not answer, or presents a certificate pco does not trust |
+| `config` | the realm is not an openid realm of the cluster, or Proxmox VE refused to start the sign-in |
+| `limited` | more than ten sign-ins a minute from this address |
+
 ### Sessions
 
 | | |
 |---|---|
 | Idle | 30 minutes without activity end a session. Activity is what you do: a page you open, an action, keys, the pointer and scrolling, told to pco web at most once a minute. What the page fetches by itself is not, so a tab nobody looks at idles out. Two minutes before the end the page asks, with Stay signed in. |
-| Longest | 12 hours, 8 for a session of a token. |
+| Longest | 12 hours, 8 for a session of a token, and `PCO_WEB_OIDC_MAX_AGE`, 8 hours by default, for one of pco's own provider. |
 | How many | five for each user and 500 in all; a sixth sign-in of a user ends that user's oldest session. |
 | Signing out | the user menu, Sign out. It ends the session of pco and not that of Proxmox VE; the tab then does not sign in with the ticket by itself until you ask it to. |
 | A restart of `pco-web` | ends every session, which live in its memory only. With the session of Proxmox VE the page signs in again by itself; with a token or a password, it asks. |
 
 Ten sign-ins a minute are allowed from one address, or from one `/64` of IPv6, with a token, a
-password or a code; the eleventh is refused with `too many sign-ins from this address; try
+password or a code, and as many starts at a provider; the eleventh is refused with `too many sign-ins from this address; try
 again in <n> s`.
 
 When a session ends while a page is open, a dialog opens over it to sign in again. The page

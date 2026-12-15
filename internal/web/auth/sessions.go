@@ -35,14 +35,34 @@ func (r Role) String() string {
 const (
 	MethodTicket   = "ticket"
 	MethodToken    = "token"
-	MethodPassword = "password" // the appliance
+	MethodPassword = "password" // the appliance, or a node where it is turned on
+	MethodOpenID   = "openid"   // an openid realm of Proxmox VE
+	MethodOIDC     = "oidc"     // pco's own OpenID Connect provider
 )
+
+// withTicket says whether sessions of method m keep a ticket of their own,
+// which pco renews: those of a password and of an openid realm.
+func withTicket(m string) bool { return m == MethodPassword || m == MethodOpenID }
 
 // Principal is who a session is.
 type Principal struct {
-	User   string // "alice@pve", "alice@pve!pco" for a token
-	Method string // "ticket", "token" ("password" in the appliance)
+	User   string // "alice@pve", "alice@pve!pco" for a token, "alice@oidc:idp.example.com" for oidc
+	Method string // "ticket", "token", "password", "openid", "oidc"
 	Role   Role
+	// Key is who the principal is when User is only a name to show: for
+	// oidc the issuer and the subject, which the provider never reuses.
+	// Empty, the user is the key.
+	Key string
+}
+
+// key is what the sessions of one user are counted by. An oidc principal's
+// key starts with "oidc:", which no user@realm of Proxmox VE can, so that a
+// user of a provider never counts as, or evicts, one of Proxmox VE.
+func (p Principal) key() string {
+	if p.Key != "" {
+		return p.Key
+	}
+	return p.User
 }
 
 // Actor is the principal as the daemon records it with a change, in the
@@ -68,10 +88,11 @@ type Session struct {
 	ID, CSRF  string
 	Principal Principal
 
-	token   string    // token sessions: the token
-	checked time.Time // token sessions: when Proxmox VE last accepted it
-	ticket  string    // password sessions: the ticket the sign-in obtained, renewed
-	renewed time.Time // password sessions: when the ticket was obtained
+	token   string        // token sessions: the token
+	checked time.Time     // token sessions: when Proxmox VE last accepted it
+	ticket  string        // password and openid sessions: the ticket the sign-in obtained, renewed
+	renewed time.Time     // password and openid sessions: when the ticket was obtained
+	life    time.Duration // oidc sessions: their longest life, PCO_WEB_OIDC_MAX_AGE
 
 	visible   map[int]bool // readers: the VMIDs they may see
 	visibleOf string       // the hash of visible
@@ -84,6 +105,9 @@ type Session struct {
 func (s *Session) idleExpiresAt() time.Time { return s.lastSeen.Add(idleTimeout) }
 
 func (s *Session) expiresAt() time.Time {
+	if s.life > 0 {
+		return s.created.Add(s.life)
+	}
 	if s.Principal.Method == MethodToken {
 		return s.created.Add(tokenLifetime)
 	}
@@ -128,15 +152,15 @@ func (st *store) add(s *Session, now time.Time) []Session {
 	evict := func(user string) {
 		var oldest *Session
 		for _, o := range st.byID {
-			if (user == "" || o.Principal.User == user) && (oldest == nil || o.created.Before(oldest.created)) {
+			if (user == "" || o.Principal.key() == user) && (oldest == nil || o.created.Before(oldest.created)) {
 				oldest = o
 			}
 		}
 		delete(st.byID, oldest.ID)
 		evicted = append(evicted, *oldest)
 	}
-	for st.count(s.Principal.User) >= perUser {
-		evict(s.Principal.User)
+	for st.count(s.Principal.key()) >= perUser {
+		evict(s.Principal.key())
 	}
 	for len(st.byID) >= maxSessions {
 		evict("")
@@ -148,7 +172,7 @@ func (st *store) add(s *Session, now time.Time) []Session {
 func (st *store) count(user string) int {
 	n := 0
 	for _, s := range st.byID {
-		if s.Principal.User == user {
+		if s.Principal.key() == user {
 			n++
 		}
 	}
@@ -276,9 +300,13 @@ func (a *Auth) lookup(c *gin.Context) (Session, bool) {
 func (a *Auth) check(c *gin.Context, s Session) (Session, bool) {
 	var role Role
 	switch s.Principal.Method {
-	case MethodTicket, MethodPassword:
+	case MethodOIDC:
+		// Nothing to ask: the provider gave the role at sign-in, for the
+		// session's life.
+		return s, true
+	case MethodTicket, MethodPassword, MethodOpenID:
 		ticket := cookieValue(c.Request, ticketCookieName)
-		if s.Principal.Method == MethodPassword {
+		if withTicket(s.Principal.Method) {
 			var err error
 			s, err = a.renew(c.Request.Context(), s)
 			switch {
@@ -303,7 +331,7 @@ func (a *Auth) check(c *gin.Context, s Session) (Session, bool) {
 		case got.user != s.Principal.User:
 			return a.end(c, s, "the ticket is another user's")
 		case got.role == RoleNone:
-			return a.end(c, s, "no Sys.Audit on /")
+			return a.end(c, s, "no "+a.privs.Reader+" on /")
 		}
 		role = got.role
 	case MethodToken:
@@ -321,7 +349,7 @@ func (a *Auth) check(c *gin.Context, s Session) (Session, bool) {
 			a.unreachable(c, err)
 			return Session{}, false
 		case role == RoleNone:
-			return a.end(c, s, "no Sys.Audit on /")
+			return a.end(c, s, "no "+a.privs.Reader+" on /")
 		}
 	}
 	s, ok := a.sessions.update(s.ID, func(x *Session) { x.Principal.Role = role })
@@ -343,7 +371,7 @@ func (a *Auth) checkToken(ctx context.Context, s Session) (Role, error) {
 	if err != nil {
 		return RoleNone, err
 	}
-	role := roleOf(privs)
+	role := a.privs.role(privs)
 	if role != RoleNone {
 		a.sessions.update(s.ID, func(x *Session) { x.checked, x.Principal.Role = now, role })
 	}

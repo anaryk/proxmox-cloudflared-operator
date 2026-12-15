@@ -159,6 +159,7 @@ type browser struct {
 	ticket  string // PVEAuthCookie
 	session string
 	step    string // the cookie of a pending second factor
+	flow    string // the cookie of a sign-in at a provider
 	csrf    string
 	peer    string
 }
@@ -187,6 +188,9 @@ func (b *browser) request(method, path, body string) *http.Request {
 	if b.step != "" {
 		r.AddCookie(&http.Cookie{Name: stepCookieName, Value: b.step})
 	}
+	if b.flow != "" {
+		r.AddCookie(&http.Cookie{Name: flowCookieName, Value: b.flow})
+	}
 	return r
 }
 
@@ -203,9 +207,11 @@ func (b *browser) send(r *http.Request) *httptest.ResponseRecorder {
 			b.session = c.Value
 		case stepCookieName:
 			b.step = c.Value
+		case flowCookieName:
+			b.flow = c.Value
 		}
 	}
-	if rec.Code == http.StatusOK && strings.HasPrefix(r.URL.Path, "/api/session") {
+	if rec.Code == http.StatusOK && strings.HasPrefix(r.URL.Path, "/api/session") && strings.HasPrefix(rec.Header().Get("Content-Type"), "application/json") {
 		var s wire.Session
 		require.NoError(b.h.t, json.Unmarshal(rec.Body.Bytes(), &s))
 		b.csrf = s.CSRF

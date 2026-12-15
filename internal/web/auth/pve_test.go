@@ -265,11 +265,19 @@ func TestTicketUser(t *testing.T) {
 }
 
 func TestRoleOf(t *testing.T) {
+	roleOf := Privileges{}.withDefaults().role
 	require.Equal(t, RoleAdmin, roleOf(map[string]bool{"Sys.Modify": true}))
 	require.Equal(t, RoleAdmin, roleOf(map[string]bool{"Sys.Audit": true, "Sys.Modify": true}))
 	require.Equal(t, RoleReader, roleOf(map[string]bool{"Sys.Audit": true, "VM.Audit": true}))
 	require.Equal(t, RoleNone, roleOf(map[string]bool{"VM.Audit": true}))
 	require.Equal(t, RoleNone, roleOf(nil))
+
+	// The privileges of each role can be others.
+	custom := Privileges{Reader: "VM.Audit", Admin: "Sys.Console"}.withDefaults().role
+	require.Equal(t, RoleReader, custom(map[string]bool{"VM.Audit": true}))
+	require.Equal(t, RoleNone, custom(map[string]bool{"Sys.Audit": true}))
+	require.Equal(t, RoleAdmin, custom(map[string]bool{"Sys.Console": true}))
+	require.Equal(t, RoleReader, Privileges{Reader: "VM.Audit"}.withDefaults().role(map[string]bool{"VM.Audit": true}))
 	require.Equal(t, "admin", RoleAdmin.String())
 	require.Equal(t, "reader", RoleReader.String())
 	require.Equal(t, "none", RoleNone.String())
@@ -278,7 +286,7 @@ func TestRoleOf(t *testing.T) {
 func TestTheTicketCheckIsCached(t *testing.T) {
 	f, srv := fakePVE(t, testUsers())
 	clock := newClock()
-	checks := newTicketChecks(NewPVE(apiURL(srv), srv.Certificate(), 5*time.Second), clock.Now)
+	checks := newTicketChecks(NewPVE(apiURL(srv), srv.Certificate(), 5*time.Second), clock.Now, Privileges{}.withDefaults())
 	ctx := context.Background()
 
 	got, err := checks.check(ctx, aliceTicket)
@@ -308,7 +316,7 @@ func TestTheTicketCheckIsCached(t *testing.T) {
 
 func TestTheTicketCacheIsBounded(t *testing.T) {
 	clock := newClock()
-	checks := newTicketChecks(staticPVE{privs: map[string]bool{"Sys.Audit": true}}, clock.Now)
+	checks := newTicketChecks(staticPVE{privs: map[string]bool{"Sys.Audit": true}}, clock.Now, Privileges{}.withDefaults())
 	for i := range maxTicketChecks + 10 {
 		_, err := checks.check(context.Background(), "PVE:u@pve:"+strconv.Itoa(i)+"::s")
 		require.NoError(t, err)

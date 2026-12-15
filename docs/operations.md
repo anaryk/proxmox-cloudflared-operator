@@ -501,6 +501,21 @@ reads, and the installer script from the environment it is run in.
 | `PCO_WEB_HOSTS` | `pco web`, `pco setup`; the daemon, from `/etc/default/pco-web` | More host names, or addresses, the web interface is reached by, separated by commas. It answers to its Host header only for the names of the node, the listen address and these, and `pco setup` and the daemon's renewal put them into the certificate they make. `--hosts` wins over it. As for `PCO_WEB_LISTEN`, the daemon reads it from the file only. | unset | yes |
 | `PCO_WEB_HSTS` | `pco web` | `1` sends `Strict-Transport-Security`, which a browser then holds for every port of the host name; `0` or unset does not. Any other value stops `pco web` with an error. | off | yes, with care: a browser then uses HTTPS only, on every port of the host name |
 | `PCO_WEB_ALLOW_ROOT` | `pco web` | In the appliance, `1` or unset lets `root@pam` sign in with a password, as on the page of Proxmox VE; `0` refuses it. Any other value stops `pco web` with an error. | allowed | `0` where the appliance is reachable from networks root should not sign in from |
+| `PCO_WEB_SIGNIN` | `pco web` | The ways to sign in that are on, separated by commas: `ticket`, `password`, `openid`, `oidc`, `token`. Every other way is off and its calls are not there. A way the profile cannot offer stops `pco web` with an error. See [Web interface](web-ui.md#signing-in). | on a node `ticket,token,openid`, in the appliance `password,token,openid`, each with `oidc` once `PCO_WEB_OIDC_ISSUER` is set | yes: `openid,oidc` leaves only the providers |
+| `PCO_WEB_READER_PRIVILEGE`, `PCO_WEB_ADMIN_PRIVILEGE` | `pco web` | The privilege on `/` of Proxmox VE that makes a reader, and the one that makes an admin. | `Sys.Audit`, `Sys.Modify` | yes |
+| `PCO_WEB_OIDC_ISSUER` | `pco web` | The issuer of pco's own OpenID Connect provider, an `https` URL whose `/.well-known/openid-configuration` pco reads at the first sign-in. Set, it turns the provider on, and the settings below apply. | unset: no provider | yes |
+| `PCO_WEB_OIDC_CLIENT_ID` | `pco web` | The id of pco's client at the provider. | none: required with the issuer | yes |
+| `PCO_WEB_OIDC_CLIENT_SECRET_FILE` | `pco web` | A file that holds the client secret on one line. The credential `oidc-client-secret` of `pco-web.service` wins over it. Without either, pco is a public client, which PKCE alone protects. `PCO_WEB_OIDC_CLIENT_SECRET` itself is refused: a secret is not read from the environment. | unset | the credential, from a file only root reads |
+| `PCO_WEB_OIDC_CLIENT_SECRET` | `pco web` | Never read: set, it stops `pco web` with `PCO_WEB_OIDC_CLIENT_SECRET is not read`, as a secret in the environment can be read by other processes of the user. Put it in a file. | unset | no |
+| `PCO_WEB_OIDC_ADMIN_GROUPS`, `PCO_WEB_OIDC_READER_GROUPS` | `pco web` | The groups, separated by commas, whose users are admins, or readers. A user in neither is refused; one of the two lists is required. | none | yes |
+| `PCO_WEB_OIDC_GROUPS_CLAIM` | `pco web` | The claim of the ID token that holds the groups, a string or a list of strings. The name is taken whole, so it may hold `/` or `:`, as `https://authgear.com/claims/user/roles`. | `groups` | yes |
+| `PCO_WEB_OIDC_USER_CLAIM` | `pco web` | The claim that names the user, as pco shows it and records it with a change, under `@oidc:` and the host of the issuer; the user itself is the issuer and `sub`. | `preferred_username`, then `email` when verified, then `sub` | yes |
+| `PCO_WEB_OIDC_EMAIL_DOMAINS` | `pco web` | Email domains, separated by commas: only a user whose `email` is of one of them, and whose `email_verified` is true, may sign in. | unset: any | yes |
+| `PCO_WEB_OIDC_SCOPES` | `pco web` | The scopes asked for, separated by spaces or commas; `openid` is required. | `openid profile email` | yes |
+| `PCO_WEB_OIDC_REDIRECT_URL` | `pco web` | The callback the provider knows, ending in `/api/session/oidc/callback`. The sign-in must then start under the same name, as the cookie that binds it to the browser is that name's. | `https://<the name the browser used>/api/session/oidc/callback` | when the provider takes one callback only |
+| `PCO_WEB_OIDC_LABEL` | `pco web` | What the button on the sign-in page says, at most 40 characters. | `SSO` | yes |
+| `PCO_WEB_OIDC_CA_FILE` | `pco web` | A PEM file of a CA that signs the certificate of the provider, trusted beside the system's. The certificate is always checked. | unset: the system's CAs | yes, for a provider with a private CA |
+| `PCO_WEB_OIDC_MAX_AGE` | `pco web` | The longest life of a session of the provider, from `5m` to `24h`. The role does not change while it lasts. | `8h` | yes |
 | `PCO_CLOUDFLARE_API_URL` | `pco daemon`, `pco setup`, `pco uninstall`, the appliance commands | The base URL of the Cloudflare API, such as `http://127.0.0.1:8787/client/v4`. It must be an `http` or `https` URL of a loopback address or `localhost`, without credentials, query or fragment: it points the commands at a fake Cloudflare on the same machine. | unset: the real API | no: tests, and nothing else is meant to use it. A proxy on the same machine would work, and pco treats it as a test setting all the same: the daemon adds `the Cloudflare API is overridden to <url> (PCO_CLOUDFLARE_API_URL); this is for tests only` to the problems of every cycle, and setup warns. |
 | `PCO_TEST_HOOKS` | `pco daemon` | `1` switches on what the test suites drive the daemon with: a cycle holds as it begins for as long as the file `/run/pco/hold-cycle` exists, the way a step that hangs would, so that a suite sees the watchdog restart the daemon. Any other value, and unset, leave the file meaning nothing. | unset | no: tests only. The daemon adds `the test hooks are on (PCO_TEST_HOOKS); this is for tests only` to the problems of every cycle. |
 | `PCO_UPGRADE_BASE` | `pco upgrade`; the daemon only reports it | A release host on this machine that takes every download in place of GitHub: an `http` or `https` URL of a loopback address, without credentials, query or fragment. | unset | no: tests only |
@@ -561,6 +576,27 @@ says how a browser forgets it.
 
 The appliance listens on the address of its card `net0` and nowhere else; `PCO_WEB_LISTEN` may
 name another port of it. See [Appliance](appliance.md#the-web-interface).
+
+### How users sign in
+
+`PCO_WEB_SIGNIN`, the privileges of the roles and pco's own OpenID Connect provider are lines of
+the same file. A provider that signs everyone in, and nothing else:
+
+    PCO_WEB_SIGNIN=oidc
+    PCO_WEB_OIDC_ISSUER=https://id.example.com
+    PCO_WEB_OIDC_CLIENT_ID=pco
+    PCO_WEB_OIDC_ADMIN_GROUPS=pco-admins
+    PCO_WEB_OIDC_READER_GROUPS=pco-readers
+
+with the client secret in `/etc/pco/web/oidc-client-secret`, mode `0600`, and a drop-in of the
+unit that hands it over, made with `systemctl edit pco-web`:
+
+    [Service]
+    LoadCredential=oidc-client-secret:/etc/pco/web/oidc-client-secret
+
+A wrong line stops `pco web` at its start, with the setting in the error, and `systemctl status
+pco-web` shows it. [Web interface](web-ui.md#through-an-openid-connect-provider) says what each
+way does.
 
 ### The firewall
 

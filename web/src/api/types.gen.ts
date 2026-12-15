@@ -599,6 +599,12 @@ export interface NodeView {
   contested?: JoinUseView[]
 }
 
+// wire.OpenIDRealm
+export interface OpenIDRealm {
+  realm: string
+  label: string
+}
+
 // engine.PathView
 export interface PathView {
   node: string
@@ -725,6 +731,11 @@ export interface RouteView {
   replicas: ReplicaView[]
   placement?: PlacementView
   guestNode?: string
+}
+
+// wire.SSO
+export interface SSO {
+  label: string
 }
 
 // engine.SegmentView
@@ -931,17 +942,6 @@ export interface Unauthenticated {
   realms?: string[]
   openid?: OpenIDRealm[]
   sso?: SSO
-}
-
-// wire.OpenIDRealm
-export interface OpenIDRealm {
-  realm: string
-  label: string
-}
-
-// wire.SSO
-export interface SSO {
-  label: string
 }
 
 // engine.UninstallResult
