@@ -138,13 +138,28 @@ export const SettingsIcon = icon(
 )
 export const SetupIcon = icon('SetupIcon', <path d="M3 13l7.5-7.5M9 3.5l3.5 3.5M11 2l3 3-1.5 1.5-3-3z" />)
 
-// The product mark, in the colour of traffic.
-export function MarkIcon() {
+// The product mark: a tunnel portal with a node in its mouth, on a teal
+// tile. src/brand/mark.svg is the same drawing as a file.
+export function MarkIcon({ size = 22 }: { size?: number }) {
   return (
-    <svg className="mark-icon" viewBox="0 0 22 22" width="22" height="22" aria-hidden="true" focusable="false">
-      <rect className="mark-tile" x="1" y="1" width="20" height="20" rx="5" />
-      <circle className="mark-dot" cx="6.5" cy="11" r="2.3" />
-      <path className="mark-arrow" d="M9.5 11h6.2M13 7.8l3.2 3.2-3.2 3.2" />
+    <svg className="mark-icon" viewBox="0 0 32 32" width={size} height={size} aria-hidden="true" focusable="false">
+      <rect className="mark-tile" width="32" height="32" rx="7.5" />
+      <path className="mark-portal" d="M8.5 25V15.5a7.5 7.5 0 0 1 15 0V25" />
+      <circle className="mark-node" cx="16" cy="19" r="3" />
+    </svg>
+  )
+}
+
+// The name of the product as drawn in the logo, in the colour of the text:
+// p, c and o of circles and strokes, as in src/brand/logo-*.svg.
+// The box is as high above the middle of the letters as the p reaches below
+// it, so that centring it centres the letters.
+export function Wordmark({ height = 20 }: { height?: number }) {
+  return (
+    <svg className="wordmark" viewBox="0 2.5 47 29" height={height} width={(height * 47) / 29} aria-hidden="true" focusable="false">
+      <path d="M1.6 10.6v18.9M27.8 13.18a5.4 5.4 0 1 0 0 7.64" />
+      <circle cx="7" cy="17" r="5.4" />
+      <circle cx="39.4" cy="17" r="5.4" />
     </svg>
   )
 }
