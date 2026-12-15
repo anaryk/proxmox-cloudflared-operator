@@ -929,6 +929,19 @@ export interface Unauthenticated {
   methods: string[]
   ticket: boolean
   realms?: string[]
+  openid?: OpenIDRealm[]
+  sso?: SSO
+}
+
+// wire.OpenIDRealm
+export interface OpenIDRealm {
+  realm: string
+  label: string
+}
+
+// wire.SSO
+export interface SSO {
+  label: string
 }
 
 // engine.UninstallResult

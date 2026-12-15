@@ -55,12 +55,20 @@ test('without a Proxmox VE session the sign-in page shows', async ({ page }) => 
   await page.goto('/routes')
   await expect(signInPage(page)).toBeVisible()
   await expect(page).toHaveURL(/\/signin\?next=%2Froutes$/)
-  await expect(page.getByText(/in this browser at the same address, in another tab, then come back/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Sign in with Proxmox VE' })).toBeVisible()
+  // the token is one disclosure away
+  await expect(page.getByLabel('API token', { exact: true })).toBeHidden()
+  await page.getByText('Use an API token', { exact: true }).click()
   await expect(page.getByLabel('API token', { exact: true })).toBeVisible()
+  // without a session of Proxmox VE the button says where to make one
+  await page.getByRole('button', { name: 'Sign in with Proxmox VE' }).click()
+  await expect(page.getByRole('alert')).toContainText('This browser has no Proxmox VE session for')
+  await expect(page.getByRole('link', { name: 'Open Proxmox VE' })).toBeVisible()
 })
 
 test('a pasted API token signs in, and the page goes where it was asked for', async ({ page }) => {
   await page.goto('/routes')
+  await page.getByText('Use an API token', { exact: true }).click()
   await page.getByLabel('API token', { exact: true }).fill(admin.token)
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Routes' })).toBeVisible()
@@ -71,6 +79,7 @@ test('a pasted API token signs in, and the page goes where it was asked for', as
 test('a token Proxmox VE refuses, and one of the wrong form, are said so', async ({ page, watch }) => {
   watch.allow(/^console error on \S+: Failed to load resource: the server responded with a status of 400\b/)
   await page.goto('/')
+  await page.getByText('Use an API token', { exact: true }).click()
   const token = page.getByLabel('API token', { exact: true })
   const signIn = page.getByRole('button', { name: 'Sign in', exact: true })
 
@@ -97,7 +106,7 @@ test('after a sign-out a reload stays signed out until the user asks', async ({ 
   await expect(page.getByText(stillInProxmox)).toBeVisible()
   await expect(overview(page)).toHaveCount(0)
 
-  await page.getByRole('button', { name: 'Sign in with the Proxmox VE session' }).click()
+  await page.getByRole('button', { name: 'Sign in with Proxmox VE' }).click()
   await expect(overview(page)).toBeVisible()
 })
 
@@ -115,6 +124,8 @@ test('a Proxmox VE session that ends opens the sign-in over the page', async ({ 
 
   const dialog = page.getByRole('dialog', { name: 'Your session has ended' })
   await expect(dialog).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Sign in with Proxmox VE' })).toBeVisible()
+  await dialog.getByText('Use an API token', { exact: true }).click()
   await expect(dialog.getByLabel('API token', { exact: true })).toBeVisible()
   await expect(overview(page)).toBeAttached()
 })

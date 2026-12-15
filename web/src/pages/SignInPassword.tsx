@@ -5,7 +5,7 @@ import { useApp, useStore } from '../api/store'
 import { Button } from '../components/Button'
 import { Field } from '../components/Field'
 import { Untrusted } from '../components/Untrusted'
-import { refusal, TokenSignIn } from './SignInToken'
+import { refusal } from './SignInToken'
 
 type Step = { name: 'password' } | { name: 'code'; kinds: string[] }
 
@@ -18,12 +18,12 @@ function codeHint(kinds: string[]): string {
   return 'The code of your authenticator app.'
 }
 
-// SignInAppliance is the sign-in of the appliance, which the browser holds
-// no session of Proxmox VE for: the user, realm and password of Proxmox VE,
-// then the code of its second factor when Proxmox VE asks for one; or a
-// pasted API token. The password lives in the field until it is sent, and
-// is cleared then whatever the answer.
-export function SignInAppliance({ onSignedIn }: { onSignedIn?: () => void }) {
+// PasswordSignIn is the sign-in of the appliance, which the browser holds no
+// session of Proxmox VE for: the user, realm and password of Proxmox VE, then
+// the code of its second factor when Proxmox VE asks for one. The password
+// lives in the field until it is sent, and is cleared then whatever the
+// answer.
+export function PasswordSignIn({ onSignedIn, onTry }: { onSignedIn?: () => void; onTry?: () => void }) {
   const store = useStore()
   const realms = useApp((s) => s.unauthenticated?.realms) ?? []
   const [user, setUser] = useState('')
@@ -58,6 +58,7 @@ export function SignInAppliance({ onSignedIn }: { onSignedIn?: () => void }) {
 
   const signIn = async (e: FormEvent) => {
     e.preventDefault()
+    onTry?.()
     setBusy(true)
     setError(undefined)
     const typed = password
@@ -74,6 +75,7 @@ export function SignInAppliance({ onSignedIn }: { onSignedIn?: () => void }) {
 
   const verify = async (e: FormEvent) => {
     e.preventDefault()
+    onTry?.()
     setBusy(true)
     setError(undefined)
     try {
@@ -101,10 +103,9 @@ export function SignInAppliance({ onSignedIn }: { onSignedIn?: () => void }) {
   const formError = errorOf()
 
   return (
-    <div className="signin">
+    <div className="signin-form">
       {step.name === 'password' ? (
-        <form onSubmit={(e) => void signIn(e)} aria-labelledby="signin-password">
-          <h2 id="signin-password">With your Proxmox VE user</h2>
+        <form onSubmit={(e) => void signIn(e)} aria-label="Sign in with a Proxmox VE user and password">
           <Field label="User" error={errorOf('user')}>
             {(control) => (
               <input
@@ -149,10 +150,7 @@ export function SignInAppliance({ onSignedIn }: { onSignedIn?: () => void }) {
               {formError}
             </p>
           )}
-          <p className="muted">
-            pco hands the password to Proxmox VE on the node and keeps nothing of it. The second factor of the user, a TOTP or a recovery code, follows; a security
-            key works only on Proxmox VE&apos;s own page.
-          </p>
+          <p className="muted small">pco hands the password to Proxmox VE and keeps nothing of it.</p>
         </form>
       ) : (
         <form onSubmit={(e) => void verify(e)} aria-labelledby="signin-code">
@@ -182,7 +180,6 @@ export function SignInAppliance({ onSignedIn }: { onSignedIn?: () => void }) {
           </button>
         </form>
       )}
-      <TokenSignIn title="Or with an API token" onSignedIn={onSignedIn} />
     </div>
   )
 }
