@@ -139,16 +139,10 @@ function packagesOfSite(): Plugin {
   }
 }
 
-// The mark of the web interface, in the orange of traffic of each theme.
-function mark(tile: string): string {
-  const svg =
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 22">' +
-    `<rect x="1" y="1" width="20" height="20" rx="5" fill="${tile}"/>` +
-    '<circle cx="6.5" cy="11" r="2.3" fill="#fff"/>' +
-    '<path d="M9.5 11h6.2M13 7.8l3.2 3.2-3.2 3.2" fill="none" stroke="#fff" stroke-width="2.1" ' +
-    'stroke-linecap="round" stroke-linejoin="round"/></svg>'
-  return 'data:image/svg+xml,' + encodeURIComponent(svg)
-}
+// The mark of pco, web/src/brand/mark.svg, as a data: URL: the tile is the
+// same teal in both themes.
+const mark =
+  'data:image/svg+xml,' + encodeURIComponent(readFileSync(new URL('../../web/src/brand/mark.svg', import.meta.url), 'utf8'))
 
 export default defineConfig({
   lang: 'en-GB',
@@ -158,7 +152,7 @@ export default defineConfig({
   srcDir: '../docs',
   cleanUrls: true,
   sitemap: { hostname: 'https://anaryk.github.io/proxmox-cloudflared-operator/' },
-  head: [['link', { rel: 'icon', type: 'image/svg+xml', href: mark('#ea7317') }]],
+  head: [['link', { rel: 'icon', type: 'image/svg+xml', href: mark }]],
 
   markdown,
 
@@ -170,7 +164,7 @@ export default defineConfig({
   },
 
   themeConfig: {
-    logo: { light: mark('#ea7317'), dark: mark('#f3862a'), alt: '' },
+    logo: { light: mark, dark: mark, alt: '' },
     nav,
     sidebar,
     outline: { level: [2, 3], label: 'On this page' },
