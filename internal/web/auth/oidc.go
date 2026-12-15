@@ -128,6 +128,13 @@ func newOIDCProvider(cfg OIDCConfig, now func() time.Time) *oidcProvider {
 		now: now,
 		hc: &http.Client{
 			Timeout: cfg.Timeout,
+			// a redirect to plain HTTP would carry the code or the secret in the clear
+			CheckRedirect: func(req *http.Request, via []*http.Request) error {
+				if req.URL.Scheme != "https" || len(via) >= 5 {
+					return fmt.Errorf("the provider redirected to %s", req.URL.Redacted())
+				}
+				return nil
+			},
 			Transport: &http.Transport{
 				Proxy:               http.ProxyFromEnvironment,
 				TLSClientConfig:     tc,
@@ -155,6 +162,9 @@ func (p *oidcProvider) get(ctx context.Context) (*oidc.Provider, error) {
 	// The discovery outlives the request that asked for it: its keys are
 	// read later, as tokens need them.
 	prov, err := oidc.NewProvider(p.context(context.WithoutCancel(ctx)), p.cfg.Issuer)
+	if err == nil {
+		err = httpsEndpoints(prov)
+	}
 	if err != nil {
 		p.failedAt, p.failure = p.now(), fmt.Errorf("reading the discovery document of %s: %w", p.cfg.Issuer, err)
 		return nil, p.failure
@@ -178,7 +188,7 @@ func (a *Auth) startOIDC(c *gin.Context) {
 	if !a.admit(c) {
 		return
 	}
-	if ok, _ := a.limit.allow(bucket(client(c.Request)), a.cfg.Now()); !ok {
+	if ok, _ := a.starts.allow(bucket(client(c.Request)), a.cfg.Now()); !ok {
 		a.flowFailed(c, MethodOIDC, wire.SignInErrorLimited)
 		return
 	}
@@ -338,6 +348,24 @@ func (p *oidcProvider) admit(claims map[string]any) (string, string, Role, strin
 		return user, key, RoleReader, ""
 	}
 	return user, key, RoleNone, "in no group of PCO_WEB_OIDC_ADMIN_GROUPS or PCO_WEB_OIDC_READER_GROUPS"
+}
+
+// httpsEndpoints refuses a discovery document that would send the code, the
+// client secret or the keys over plain HTTP.
+func httpsEndpoints(prov *oidc.Provider) error {
+	var doc struct {
+		JWKS string `json:"jwks_uri"`
+	}
+	if err := prov.Claims(&doc); err != nil {
+		return err
+	}
+	e := prov.Endpoint()
+	for name, u := range map[string]string{"authorization_endpoint": e.AuthURL, "token_endpoint": e.TokenURL, "jwks_uri": doc.JWKS} {
+		if !strings.HasPrefix(strings.ToLower(u), "https://") {
+			return fmt.Errorf("its %s %q is not https", name, u)
+		}
+	}
+	return nil
 }
 
 // issuerHost is the host of the issuer, which names the provider in a user.
