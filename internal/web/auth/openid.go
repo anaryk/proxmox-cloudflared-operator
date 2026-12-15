@@ -24,7 +24,7 @@ func (a *Auth) startOpenID(c *gin.Context) {
 	if !a.admit(c) {
 		return
 	}
-	if ok, _ := a.limit.allow(bucket(client(c.Request)), a.cfg.Now()); !ok {
+	if ok, _ := a.starts.allow(bucket(client(c.Request)), a.cfg.Now()); !ok {
 		a.flowFailed(c, MethodOpenID, wire.SignInErrorLimited)
 		return
 	}

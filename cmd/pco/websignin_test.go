@@ -47,6 +47,8 @@ func TestThePrivilegesOfTheRoles(t *testing.T) {
 	require.Equal(t, auth.Privileges{Reader: "VM.Audit", Admin: "Sys.Console"}, c.Privileges)
 	env["PCO_WEB_ADMIN_PRIVILEGE"] = "root"
 	require.ErrorContains(t, webApp(env).signInConfig(&c, store.ProfileHost), `PCO_WEB_ADMIN_PRIVILEGE is "root"`)
+	env["PCO_WEB_ADMIN_PRIVILEGE"] = "VM.Audit"
+	require.ErrorContains(t, webApp(env).signInConfig(&c, store.ProfileHost), "an admin needs a privilege a reader does not have")
 }
 
 func TestTheProviderOfPCOWeb(t *testing.T) {
@@ -75,7 +77,7 @@ func TestTheProviderOfPCOWeb(t *testing.T) {
 	require.Equal(t, []string{"ticket", "token", "openid", "oidc"}, c.Methods)
 	o := c.OIDC
 	require.NotNil(t, o)
-	require.Equal(t, "https://id.example.com", o.Issuer)
+	require.Equal(t, "https://id.example.com/", o.Issuer, "as configured: the discovery compares it to the letter")
 	require.Equal(t, "s3cret-Tapir-2231", o.ClientSecret)
 	require.Equal(t, []string{"pco-readers", "ops"}, o.ReaderGroups)
 	require.Equal(t, []string{"example.com"}, o.EmailDomains)
