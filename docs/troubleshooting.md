@@ -1015,7 +1015,7 @@ it works, and [Operations](operations.md#the-web-interface) how it is set up.
 |---|---|
 | `this browser has no Proxmox VE session for this name; sign in to Proxmox VE at the same address first` | The browser holds the ticket of Proxmox VE for the name you opened Proxmox VE under, and sends it to that name only. Open pco under the same name, `https://node1.example.com:8643/` beside `https://node1.example.com:8006/`, or an address beside an address, and sign in to Proxmox VE there first. Or sign in with an API token. |
 | `Proxmox VE did not accept the session of this browser; sign in to Proxmox VE again` | The ticket expired: it lives two hours, and the Proxmox VE interface renews it only while it is open. Sign in to Proxmox VE again in the same browser, then to pco. |
-| `This user has no Sys.Audit on /: pco cannot show it anything.` | The user, or the token, holds neither `Sys.Audit` nor `Sys.Modify` on `/`. Give it `PVEAuditor` or a role with both on `/`; the sign-in page has the `pveum` lines, and [Web interface](web-ui.md#who-may-do-what) too. A token with privilege separation needs the grant for itself. |
+| `This user has no Sys.Audit on /: pco cannot show it anything.` | The user, or the token, holds neither `Sys.Audit` nor `Sys.Modify` on `/`, or neither of the privileges `PCO_WEB_READER_PRIVILEGE` and `PCO_WEB_ADMIN_PRIVILEGE` name. Give it `PVEAuditor` or a role with both on `/`; [Web interface](web-ui.md#who-may-do-what) has the `pveum` lines. A token with privilege separation needs the grant for itself. |
 | `pco cannot record changes under this user name: ...` | The user name has a character pco cannot name as the author of a change. Sign in as another user, or with an API token. |
 | `Proxmox VE on this node does not answer, or presents another certificate than the node's` | pveproxy is down (`systemctl status pveproxy`), or it serves another certificate than when `pco-web` started, as for up to a minute after its certificate was renewed: the daemon then points `pco-web` at the new one and restarts it. Try again after a minute. If it stays, `pco doctor` and `journalctl -u pco` say why. |
 | `too many sign-ins from this address; try again in <n> s` | Ten sign-ins a minute from one address. Wait. |
@@ -1031,6 +1031,24 @@ In the appliance:
 | `This account's second factor is a security key, which works only on Proxmox VE's own page. ...` | WebAuthn is bound to the address of Proxmox VE's own page. Use a TOTP or a recovery code, or an API token. |
 | `Proxmox VE did not accept the code` | A wrong code; three end the step, and the password is asked again. Proxmox VE answers the same once it locked the user's second factor: on Proxmox VE 9.2 after eight wrong TOTP codes in a row, until a recovery code is used or root runs `pveum user tfa unlock <user>`, and after 100 failed attempts every factor for an hour. |
 | `Start again with the password: the step of the second factor is over` | The step of the code lasts two minutes. |
+
+At an OpenID Connect provider, the sign-in page comes back with a reason in its address,
+`/signin?error=<reason>`, and the journal of `pco-web` has a line of the refusal with more:
+
+| Reason | Why, and what to do |
+|---|---|
+| `state` | No sign-in of this browser waits for the provider's answer: it took more than five minutes, the page was reloaded at the callback, it was started in another browser, or the browser did not send the cookie `__Host-pco-signin-flow` back, as with cookies blocked for pco's address. Start again from the sign-in page. |
+| `denied` | The provider did not sign you in, or you said no there. |
+| `refused` | The code or the ID token was not accepted. With an openid realm: Proxmox VE refused the code, most often because the provider has no redirect URI `https://<name>:8643/api/session/openid/callback` for the realm's client. With pco's own provider: the journal says whether the issuer, the audience, the nonce or the expiry did not fit; the clocks of the node and the provider must agree within a few minutes, and `PCO_WEB_OIDC_ISSUER` must be the issuer exactly as the provider's discovery document gives it. |
+| `forbidden` | You are signed in at the provider, but pco gives you no role. With an openid realm: the user has no `Sys.Audit` on `/`; a user the realm created at the first sign-in has no privileges until an admin gives them. With pco's own provider: the ID token has no group of `PCO_WEB_OIDC_ADMIN_GROUPS` or `PCO_WEB_OIDC_READER_GROUPS` in the claim `PCO_WEB_OIDC_GROUPS_CLAIM` names, or an email outside `PCO_WEB_OIDC_EMAIL_DOMAINS` or not verified, or a user name pco cannot record. Many providers put groups in the ID token only when a scope or a mapper asks for them. |
+| `unreachable` | Proxmox VE or the provider did not answer, or presented a certificate pco does not trust. For a provider with a private CA, give its CA in `PCO_WEB_OIDC_CA_FILE`. |
+| `config` | The realm is no openid realm of the cluster, or Proxmox VE refused to start the sign-in. |
+| `limited` | Ten sign-ins a minute from one address. Wait. |
+
+`pco web` does not start, and `systemctl status pco-web` names a setting: `PCO_WEB_SIGNIN` names a
+way the profile cannot offer, or a setting of the provider is missing or wrong, the error says
+which. `PCO_WEB_OIDC_CLIENT_SECRET is not read` means the secret was put in the environment: move
+it into a file, as [Operations](operations.md#how-users-sign-in) shows.
 
 ### A browser that holds HSTS
 
