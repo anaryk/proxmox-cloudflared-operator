@@ -75,7 +75,14 @@ The page is built for Chrome and Edge 120, Firefox 115 and Safari 17, and later 
 
 ## Signing in
 
-![The sign-in on a node: with the session of Proxmox VE in the same browser, or with an API token, and the pveum lines that give a user or a token the rights pco asks for](images/ui-signin-light.png)
+![The sign-in on a node: a small card with the button of the Proxmox VE session, and the API token behind a link](images/ui-signin-light.png)
+
+The sign-in is a small card: a button for each way that leaves the page or needs nothing typed,
+the session of Proxmox VE first, then each openid realm and the provider of pco's own; the
+password and the API token sit behind a link under them, `Use a Proxmox VE password or API
+token`, and are open when there is no button. One line under the buttons says why the last
+sign-in failed, with a link to Proxmox VE's own page when the browser has no session of it, and
+to [Who may do what](#who-may-do-what) when the rights are missing.
 
 Which of these ways the page offers depends on the profile and on `PCO_WEB_SIGNIN`:
 
@@ -136,8 +143,9 @@ sign in with another user or an API token`.
 The browser holds the session of the Proxmox VE interface as a cookie, `PVEAuthCookie`, for the
 host name of the node. Browsers keep cookies by host name and not by port, so the cookie that
 port 8006 set reaches port 8643 as well. When the page loads and finds it, it signs in with it
-by itself; without it, it says to sign in to Proxmox VE at the same address first. Sign in
-with the Proxmox VE session, or paste an API token of Proxmox VE, `user@realm!tokenid=secret`.
+by itself; without it, `Sign in with Proxmox VE` says to sign in to Proxmox VE at the same
+address first and links its page. Sign in with the Proxmox VE session, or open `Use an API
+token` and paste an API token of Proxmox VE, `user@realm!tokenid=secret`.
 
 The way of a sign-in, with the ticket of the Proxmox VE interface or with a token pasted in:
 
