@@ -38,6 +38,9 @@ export default defineConfig({
     outDir: dist,
     emptyOutDir: true,
     assetsDir: 'assets',
+    // The icons of index.html stay files: the policy of pco web allows images from itself only,
+    // not data: URLs.
+    assetsInlineLimit: (file) => (file.includes('/src/brand/') ? false : undefined),
     target: ['chrome120', 'edge120', 'firefox115', 'safari17'],
     cssCodeSplit: true,
     modulePreload: { polyfill: false },
