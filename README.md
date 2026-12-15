@@ -86,8 +86,10 @@ checksum file are on the [releases page][releases].
 
 ## Status
 
-Early development. There is no release yet, and pco is not ready for production. The host
-profile, the appliance profile and the web interface are in the repository.
+pco is 0.x: the releases on the [releases page][releases] are signed and installable, and a
+minor release may still change a setting or a command; [CHANGELOG.md](CHANGELOG.md) says what
+changed and how to move. The host profile, the appliance profile and the web interface are in
+every release.
 
 pco runs on a node alone or on every node of a cluster. On a cluster the node that holds a
 lease on the cluster filesystem is the controller, the one that writes, and every node runs a
@@ -98,8 +100,8 @@ controller as a Proxmox HA resource if you choose.
 
 ## Install
 
-Once there is a release, the installer downloads the package, checks the signature of
-the checksum file and the checksum of the package, installs it, and starts the setup:
+The installer downloads the package of the latest release, checks the signature of the
+checksum file and the checksum of the package, installs it, and starts the setup:
 
     curl -fsSL https://raw.githubusercontent.com/anaryk/proxmox-cloudflared-operator/main/scripts/install.sh | bash
 
@@ -120,9 +122,9 @@ Run it as root on the node. The release key the script carries has the fingerpri
 `3D326CB52862A2E91C9919EFA98A1ED57B31F91B`, and it prints which key the signature was
 made with. [SECURITY.md](SECURITY.md#verifying-a-release) says how to check that key
 before the script runs, and how to verify a release by hand and install the package with
-`apt install ./pco_<version>_<arch>.deb`. Before the first release, `make snapshot`
-builds the packages from a checkout; it needs Go and network access, so build on another
-machine and copy the `.deb` to the node. Then run `pco setup`.
+`apt install ./pco_<version>_<arch>.deb`. To run a checkout, `make snapshot` builds the
+packages; it needs Go and network access, so build on another machine and copy the `.deb` to
+the node. Then run `pco setup`.
 [Quickstart](docs/quickstart.md) walks through all of it.
 
 ## A minimal example
@@ -192,6 +194,11 @@ Go 1.26 builds it.
 The Makefile passes the build tag `nomsgpack`; see [Operations](docs/operations.md) for
 why. How a release is made is in [packaging/RELEASING.md][releasing], which the package
 does not ship, and how the site is built is in [site/README.md][site].
+
+## Contributing
+
+Issues and pull requests are welcome: [CONTRIBUTING.md](CONTRIBUTING.md) says what makes a change
+easy to take, and everyone follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Security
 
