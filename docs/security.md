@@ -936,7 +936,14 @@ the name only when the provider verified it, and `PCO_WEB_OIDC_USER_CLAIM=email`
 whose email is not.
 
 Both send the browser back to a path of pco's own only: the path to return to must start with a
-single `/` and hold no quote, space or backslash, or the browser goes to `/`. The callback answers
+single `/` and be made of the letters, digits and punctuation of a plain URL path and query (no
+quote, space, backslash, `#`, `<` or character outside ASCII), at most 512 bytes, or the browser
+goes to `/`. A sign-in at a provider waits in pco web's memory for five minutes: at most 20 from
+one client address, an IPv4 address or an IPv6 /56, which is refused another, and 10000 in all,
+past which a new one takes the place of the oldest of an address holding more than its share, or
+else the oldest of all. Many prefixes can churn that, and a user whose sign-in went starts it
+again. An openid realm's sign-in is refused when Proxmox VE gives an address of the provider that
+is not https, or a ticket of another realm. The callback answers
 with a page that goes on to it, not with a redirect, so that the next request is a navigation of
 pco's own site and carries the session's cookie, which stays `SameSite=Strict`; the code and the
 state leave the address bar with it. Neither the code, the state, the nonce, a token, the client

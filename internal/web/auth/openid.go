@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/url"
 	"slices"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 
@@ -42,8 +43,8 @@ func (a *Auth) startOpenID(c *gin.Context) {
 		return
 	}
 	u, err := url.Parse(to)
-	if err != nil || u.Scheme != "https" && u.Scheme != "http" || u.Host == "" || u.Query().Get("state") == "" {
-		a.cfg.Log.Warn().Str("realm", realm).Msg("Proxmox VE gave an address of the provider without a state")
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.Query().Get("state") == "" {
+		a.cfg.Log.Warn().Str("realm", realm).Msg("Proxmox VE gave an address of the provider that is not https or has no state")
 		a.flowFailed(c, MethodOpenID, wire.SignInErrorConfig)
 		return
 	}
@@ -76,6 +77,12 @@ func (a *Auth) callbackOpenID(c *gin.Context) {
 	user, ok := ticketUser(ticket)
 	if !ok {
 		a.flowFailed(c, MethodOpenID, wire.SignInErrorUnreachable)
+		return
+	}
+	if !strings.HasSuffix(user, "@"+fl.realm) {
+		// Proxmox VE gives a ticket of the realm the sign-in started in; anything else is refused.
+		a.cfg.Log.Warn().Str("realm", fl.realm).Str("user", user).Msg("Proxmox VE gave a ticket of another realm")
+		a.flowFailed(c, MethodOpenID, wire.SignInErrorRefused)
 		return
 	}
 	p := Principal{User: user, Method: MethodOpenID}

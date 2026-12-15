@@ -55,6 +55,9 @@ type Principal struct {
 	Key string
 }
 
+// AccountKey is key, for the packages that count per user, as the gateway's limits.
+func (p Principal) AccountKey() string { return p.key() }
+
 // key is what the sessions of one user are counted by. An oidc principal's
 // key starts with "oidc:", which no user@realm of Proxmox VE can, so that a
 // user of a provider never counts as, or evicts, one of Proxmox VE.

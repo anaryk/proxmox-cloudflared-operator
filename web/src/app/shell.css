@@ -571,6 +571,10 @@ main > .card {
 
 .signin-more > summary {
   width: fit-content;
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
   margin: 0 auto;
   border-radius: var(--radius);
   color: var(--accent);
