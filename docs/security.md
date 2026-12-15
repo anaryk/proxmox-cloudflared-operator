@@ -928,8 +928,12 @@ sign-in, and holds until the session ends, after `PCO_WEB_OIDC_MAX_AGE`, eight h
 or 30 minutes without activity; to take it away sooner, restart `pco-web`, which ends every
 session. Nobody is let in by default: a user in neither list of groups is refused, and the lists
 must name at least one group for `pco web` to start. A reader of the provider sees every guest,
-not the guests of a user of Proxmox VE. The changes such a user makes are recorded as
-`<user> (oidc)`, so that they are told apart from those of a user of Proxmox VE of the same name.
+not the guests of a user of Proxmox VE. Such a user is the issuer and the subject of its ID token:
+its sessions are counted by them, and the name a claim gives it is shown and recorded as
+`<name>@oidc:<host of the issuer> (oidc)`. No user of Proxmox VE has a colon in its name, so a user
+of the provider that calls itself `root@pam` is never Proxmox VE's `root@pam`. An email is used as
+the name only when the provider verified it, and `PCO_WEB_OIDC_USER_CLAIM=email` refuses a user
+whose email is not.
 
 Both send the browser back to a path of pco's own only: the path to return to must start with a
 single `/` and hold no quote, space or backslash, or the browser goes to `/`. The callback answers
