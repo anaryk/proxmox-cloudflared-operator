@@ -8,10 +8,16 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// onTerminal makes stdout a terminal, with the environment vars.
+// onTerminal makes stdout a terminal, with the environment vars and a UTF-8
+// locale unless vars name one.
 func (r *runner) onTerminal(vars map[string]string) *runner {
 	r.env.stdoutTerminal = func(io.Writer) bool { return true }
-	r.env.getenv = func(name string) string { return vars[name] }
+	r.env.getenv = func(name string) string {
+		if v, ok := vars[name]; ok || name != "LANG" {
+			return v
+		}
+		return "C.UTF-8"
+	}
 	return r
 }
 
@@ -41,6 +47,8 @@ func TestNoBannerOffATerminal(t *testing.T) {
 	for name, r := range map[string]*runner{
 		"a pipe":          newRunner(t, "/nonexistent/pco/pco.sock"),
 		"a dumb terminal": newRunner(t, "/nonexistent/pco/pco.sock").onTerminal(map[string]string{"TERM": "dumb"}),
+		"LANG=C":          newRunner(t, "/nonexistent/pco/pco.sock").onTerminal(map[string]string{"LANG": "C"}),
+		"LC_ALL=C":        newRunner(t, "/nonexistent/pco/pco.sock").onTerminal(map[string]string{"LC_ALL": "C", "LANG": "en_US.UTF-8"}),
 	} {
 		t.Run(name, func(t *testing.T) {
 			res := r.run("", "version")
