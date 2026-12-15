@@ -419,7 +419,10 @@ async function guard(context: BrowserContext, origin: string, watch: Watch): Pro
         (h) => {
           const cors = Object.keys(h).filter((k) => k.startsWith('access-control-'))
           if (cors.length > 0) problems.push(`answer on ${res.url()}: ${cors.join(', ')}`)
-          if (h['content-security-policy'] !== contentSecurityPolicy) problems.push(`answer on ${res.url()}: the policy ${h['content-security-policy']}`)
+          // A redirect renders nothing for a policy to hold, and WebKit hands
+          // over its headers without the policy pco web sent with it.
+          const redirect = res.status() >= 300 && res.status() < 400
+          if (!redirect && h['content-security-policy'] !== contentSecurityPolicy) problems.push(`answer on ${res.url()}: the policy ${h['content-security-policy']}`)
         },
         () => undefined, // the page went before its headers were read
       ),
