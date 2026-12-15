@@ -144,15 +144,42 @@ function packagesOfSite(): Plugin {
 const mark =
   'data:image/svg+xml,' + encodeURIComponent(readFileSync(new URL('../../web/src/brand/mark.svg', import.meta.url), 'utf8'))
 
+const siteURL = 'https://anaryk.github.io/proxmox-cloudflared-operator/'
+// The picture of a link to the site: the logo and what pco is, 1280 by 640.
+const socialPreview = 'https://raw.githubusercontent.com/anaryk/proxmox-cloudflared-operator/main/docs/images/social-preview.png'
+const site = {
+  description:
+    'pco publishes the virtual machines and containers of Proxmox VE through Cloudflare Tunnel with cloudflared: tag a guest, list its hostnames, and pco keeps the tunnel and DNS in line.',
+}
+
 export default defineConfig({
   lang: 'en-GB',
   title: 'pco',
-  description: 'A Cloudflare Tunnel operator for Proxmox VE',
+  description: site.description,
   base: '/proxmox-cloudflared-operator/',
   srcDir: '../docs',
   cleanUrls: true,
-  sitemap: { hostname: 'https://anaryk.github.io/proxmox-cloudflared-operator/' },
-  head: [['link', { rel: 'icon', type: 'image/svg+xml', href: mark }]],
+  sitemap: { hostname: siteURL },
+  head: [
+    ['link', { rel: 'icon', type: 'image/svg+xml', href: mark }],
+    ['meta', { name: 'keywords', content: 'Proxmox VE, Cloudflare Tunnel, cloudflared, operator, zero trust, homelab, self-hosted, LXC, DNS' }],
+    ['meta', { property: 'og:type', content: 'website' }],
+    ['meta', { property: 'og:site_name', content: 'pco' }],
+    ['meta', { property: 'og:image', content: socialPreview }],
+    ['meta', { name: 'twitter:card', content: 'summary_large_image' }],
+    ['meta', { name: 'twitter:image', content: socialPreview }],
+  ],
+  // The title and description of each page, and its address, for the cards of links and for search engines.
+  transformPageData(page) {
+    const url = siteURL + page.relativePath.replace(/(^|\/)index\.md$/, '$1').replace(/\.md$/, '')
+    page.frontmatter.head ??= []
+    page.frontmatter.head.push(
+      ['link', { rel: 'canonical', href: url }],
+      ['meta', { property: 'og:url', content: url }],
+      ['meta', { property: 'og:title', content: page.title ? `${page.title} | pco` : 'pco' }],
+      ['meta', { property: 'og:description', content: page.description || site.description }],
+    )
+  },
 
   markdown,
 
