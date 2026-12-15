@@ -32,6 +32,18 @@ jobs:
           go-version-file: go.mod
       - run: go test -tags nomsgpack -race -timeout 30m ./...
 
+  vulncheck:
+    runs-on: [self-hosted, proxmox]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          cache: ${{ runner.environment == 'github-hosted' }}
+          go-version-file: go.mod
+      # The advisories the code reaches, the standard library of the toolchain included, which
+      # Dependabot does not move.
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+
   scripts:
     runs-on: [self-hosted, proxmox]
     env:
