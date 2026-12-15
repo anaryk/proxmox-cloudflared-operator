@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <title>pco</title>
+  <!-- One colour: the tile in currentColor with the portal and the node cut out of it. -->
+  <mask id="cut">
+    <rect width="32" height="32" fill="#fff"/>
+    <path d="M8.5 25V15.5a7.5 7.5 0 0 1 15 0V25" fill="none" stroke="#000" stroke-width="3.4" stroke-linecap="round"/>
+    <circle cx="16" cy="19" r="3" fill="#000"/>
+  </mask>
+  <rect width="32" height="32" rx="7.5" fill="currentColor" mask="url(#cut)"/>
+</svg>

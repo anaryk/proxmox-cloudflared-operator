@@ -69,6 +69,9 @@ type env struct {
 	readPassword  func(fd int) ([]byte, error)
 	// stderrTerminal says whether w, where the daemon logs, is a terminal.
 	stderrTerminal func(w io.Writer) bool
+	// stdoutTerminal says whether w, where a command prints, is a terminal:
+	// the banner of pco version and of the help goes only there.
+	stdoutTerminal func(w io.Writer) bool
 	getenv         func(name string) string
 	// hostname is the host name of the machine, whose first label pco
 	// daemon takes for the name of the node.
@@ -101,17 +104,15 @@ func defaultEnv() env {
 			}
 			return int(f.Fd()), true
 		},
-		readPassword: readSecret,
-		stderrTerminal: func(w io.Writer) bool {
-			f, ok := w.(*os.File)
-			return ok && term.IsTerminal(int(f.Fd()))
-		},
-		getenv:      os.Getenv,
-		hostname:    os.Hostname,
-		profileFile: store.ProfileFile,
-		webDir:      webcert.Dir,
-		net0File:    webcert.Net0File,
-		upgrade:     defaultUpgradeEnv(),
+		readPassword:   readSecret,
+		stderrTerminal: isTerminal,
+		stdoutTerminal: isTerminal,
+		getenv:         os.Getenv,
+		hostname:       os.Hostname,
+		profileFile:    store.ProfileFile,
+		webDir:         webcert.Dir,
+		net0File:       webcert.Net0File,
+		upgrade:        defaultUpgradeEnv(),
 	}
 }
 
@@ -191,6 +192,7 @@ func newRootCmdWith(e env) *cobra.Command {
 		a.completionCmd(),
 		a.docsCmd(),
 	)
+	a.withBanner(root)
 	groupOf := map[string]string{}
 	for _, g := range commandGroups {
 		root.AddGroup(&cobra.Group{ID: g.id, Title: g.title})
@@ -220,6 +222,8 @@ func (a *app) versionCmd() *cobra.Command {
 				return printVersionJSON(cmd.OutOrStdout())
 			}
 			s := &screen{w: cmd.OutOrStdout()}
+			// The banner is written as it is: printf escapes control characters.
+			_, _ = io.WriteString(screenWriter{s}, a.bannerFor(cmd.OutOrStdout()))
 			s.printf("pco %s (%s, %s)\n", version.Version, version.Commit, version.Date)
 			return s.done()
 		},
