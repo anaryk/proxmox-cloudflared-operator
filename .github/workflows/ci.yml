@@ -173,7 +173,8 @@ jobs:
   ui-e2e:
     needs: ui
     runs-on: [self-hosted, proxmox]
-    timeout-minutes: 60
+    # Each browser takes about 20 minutes on the shared runners.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -202,10 +203,14 @@ jobs:
       - run: node_modules/.bin/playwright install --with-deps chromium firefox webkit
         working-directory: web
       - run: make ui-e2e E2E='--project=chromium-* --output=test-results/chromium'
+      # Firefox and WebKit are advisory: each is bounded, so that a slow one
+      # cannot run the job past its limit and cancel the result of Chromium.
       - run: make ui-e2e E2E='--project=firefox-* --output=test-results/firefox'
         continue-on-error: true
+        timeout-minutes: 30
       - run: make ui-e2e E2E='--project=webkit-* --output=test-results/webkit'
         continue-on-error: true
+        timeout-minutes: 30
       # The traces and logs of the tests that failed.
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: ${{ !cancelled() }}
