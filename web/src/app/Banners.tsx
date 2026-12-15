@@ -464,7 +464,7 @@ export function Banners() {
           <summary>
             {folded.length} more notice{folded.length === 1 ? '' : 's'}
           </summary>
-          <div className="banners">
+          <div className="banners-folded">
             {folded.map((b) => (
               <One key={b.key} b={b} />
             ))}

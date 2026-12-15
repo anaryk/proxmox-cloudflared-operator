@@ -321,8 +321,10 @@ main:focus {
   margin-bottom: 8px;
 }
 
-.banners-more .banners {
-  margin-bottom: 0;
+.banners-folded {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .banner .command {
