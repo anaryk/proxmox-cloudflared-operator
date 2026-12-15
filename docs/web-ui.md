@@ -286,8 +286,10 @@ while it lasts. The role is the one the groups gave at sign-in, for the life of 
 eight hours unless `PCO_WEB_OIDC_MAX_AGE` says otherwise; a user taken out of a group at the
 provider keeps the role until then, or until `systemctl restart pco-web` ends every session. A
 reader of the provider sees every guest, as no user of Proxmox VE says which guests they may
-audit. Changes are recorded under the user the claim names, with `(oidc)`:
-`alice@example.com (oidc)`.
+audit. A user of the provider is the issuer and the subject of the ID token, which the provider
+never gives anyone else; the claim only names it, under `@oidc:` and the host of the issuer, and
+changes are recorded so: `alice@oidc:idp.example.com (oidc)`. An email names the user only when
+the provider says it is verified.
 
 Both ways bind the answer of the provider to the browser that asked for it: the start sets a
 cookie, `__Host-pco-signin-flow`, that lives five minutes and is good once, and a callback

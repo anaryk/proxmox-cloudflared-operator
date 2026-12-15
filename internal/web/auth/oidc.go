@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -272,8 +273,8 @@ func (a *Auth) callbackOIDC(c *gin.Context) {
 		a.flowFailed(c, MethodOIDC, wire.SignInErrorRefused)
 		return
 	}
-	user, role, why := a.oidc.admit(claims)
-	p := Principal{User: user, Method: MethodOIDC, Role: role}
+	user, key, role, why := a.oidc.admit(claims)
+	p := Principal{User: user, Key: key, Method: MethodOIDC, Role: role}
 	if why != "" {
 		ev := a.cfg.Log.Warn()
 		if user != "" {
@@ -287,28 +288,43 @@ func (a *Auth) callbackOIDC(c *gin.Context) {
 	a.finishFlow(c, fl, p, func(s *Session) { s.life = life })
 }
 
-// admit reads the user and the role of the claims of an ID token, or says
-// why the user may not sign in.
-func (p *oidcProvider) admit(claims map[string]any) (string, Role, string) {
-	user := claimString(claims, p.cfg.UserClaim)
-	if p.cfg.UserClaim == "" {
-		user = claimString(claims, "preferred_username")
-		if user == "" {
-			user = claimString(claims, "email")
+// admit reads who the claims of an ID token are and their role, or says
+// why the user may not sign in. The key is the issuer and the subject, which
+// the provider never gives another user; the name shown and recorded with
+// changes is a claim of the user's, under "@oidc:" and the issuer's host, so
+// that a provider whose user calls itself root@pam is never Proxmox VE's
+// root@pam. An email names the user only when the provider verified it.
+func (p *oidcProvider) admit(claims map[string]any) (string, string, Role, string) {
+	sub := claimString(claims, "sub")
+	if sub == "" {
+		return "", "", RoleNone, "the ID token has no subject"
+	}
+	key := "oidc:" + p.cfg.Issuer + "#" + sub
+	verified, _ := claims["email_verified"].(bool)
+	email := claimString(claims, "email")
+	name := ""
+	switch claim := p.cfg.UserClaim; {
+	case claim == "email" && !verified:
+		return "", key, RoleNone, "the email that PCO_WEB_OIDC_USER_CLAIM names is not verified by the provider"
+	case claim != "":
+		name = claimString(claims, claim)
+	default:
+		name = claimString(claims, "preferred_username")
+		if name == "" && verified {
+			name = email
 		}
-		if user == "" {
-			user = claimString(claims, "sub")
+		if name == "" {
+			name = sub
 		}
 	}
-	if user == "" {
-		return "", RoleNone, "the ID token names no user"
+	if name == "" {
+		return "", key, RoleNone, "the ID token has no " + p.cfg.UserClaim
 	}
+	user := name + "@oidc:" + p.issuerHost()
 	if len(p.cfg.EmailDomains) > 0 {
-		email := claimString(claims, "email")
-		verified, _ := claims["email_verified"].(bool)
 		_, domain, _ := strings.Cut(strings.ToLower(email), "@")
 		if !verified || domain == "" || !slices.Contains(p.cfg.EmailDomains, domain) {
-			return user, RoleNone, "no verified email of a domain PCO_WEB_OIDC_EMAIL_DOMAINS lets in"
+			return user, key, RoleNone, "no verified email of a domain PCO_WEB_OIDC_EMAIL_DOMAINS lets in"
 		}
 	}
 	groups := claimStrings(claims, p.cfg.GroupsClaim)
@@ -317,11 +333,19 @@ func (p *oidcProvider) admit(claims map[string]any) (string, Role, string) {
 	}
 	switch {
 	case in(p.cfg.AdminGroups):
-		return user, RoleAdmin, ""
+		return user, key, RoleAdmin, ""
 	case in(p.cfg.ReaderGroups):
-		return user, RoleReader, ""
+		return user, key, RoleReader, ""
 	}
-	return user, RoleNone, "in no group of PCO_WEB_OIDC_ADMIN_GROUPS or PCO_WEB_OIDC_READER_GROUPS"
+	return user, key, RoleNone, "in no group of PCO_WEB_OIDC_ADMIN_GROUPS or PCO_WEB_OIDC_READER_GROUPS"
+}
+
+// issuerHost is the host of the issuer, which names the provider in a user.
+func (p *oidcProvider) issuerHost() string {
+	if u, err := url.Parse(p.cfg.Issuer); err == nil && u.Hostname() != "" {
+		return u.Hostname()
+	}
+	return "provider"
 }
 
 func claimString(claims map[string]any, name string) string {

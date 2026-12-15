@@ -46,9 +46,23 @@ func withTicket(m string) bool { return m == MethodPassword || m == MethodOpenID
 
 // Principal is who a session is.
 type Principal struct {
-	User   string // "alice@pve", "alice@pve!pco" for a token, a claim of the provider for oidc
+	User   string // "alice@pve", "alice@pve!pco" for a token, "alice@oidc:idp.example.com" for oidc
 	Method string // "ticket", "token", "password", "openid", "oidc"
 	Role   Role
+	// Key is who the principal is when User is only a name to show: for
+	// oidc the issuer and the subject, which the provider never reuses.
+	// Empty, the user is the key.
+	Key string
+}
+
+// key is what the sessions of one user are counted by. An oidc principal's
+// key starts with "oidc:", which no user@realm of Proxmox VE can, so that a
+// user of a provider never counts as, or evicts, one of Proxmox VE.
+func (p Principal) key() string {
+	if p.Key != "" {
+		return p.Key
+	}
+	return p.User
 }
 
 // Actor is the principal as the daemon records it with a change, in the
@@ -138,15 +152,15 @@ func (st *store) add(s *Session, now time.Time) []Session {
 	evict := func(user string) {
 		var oldest *Session
 		for _, o := range st.byID {
-			if (user == "" || o.Principal.User == user) && (oldest == nil || o.created.Before(oldest.created)) {
+			if (user == "" || o.Principal.key() == user) && (oldest == nil || o.created.Before(oldest.created)) {
 				oldest = o
 			}
 		}
 		delete(st.byID, oldest.ID)
 		evicted = append(evicted, *oldest)
 	}
-	for st.count(s.Principal.User) >= perUser {
-		evict(s.Principal.User)
+	for st.count(s.Principal.key()) >= perUser {
+		evict(s.Principal.key())
 	}
 	for len(st.byID) >= maxSessions {
 		evict("")
@@ -158,7 +172,7 @@ func (st *store) add(s *Session, now time.Time) []Session {
 func (st *store) count(user string) int {
 	n := 0
 	for _, s := range st.byID {
-		if s.Principal.User == user {
+		if s.Principal.key() == user {
 			n++
 		}
 	}

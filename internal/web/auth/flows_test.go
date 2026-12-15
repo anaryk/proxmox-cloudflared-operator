@@ -334,7 +334,7 @@ func TestSignInThroughTheProvider(t *testing.T) {
 
 	rec = b.state()
 	require.Equal(t, http.StatusOK, rec.Code)
-	require.JSONEq(t, `{"user":"alice","role":"admin"}`, rec.Body.String())
+	require.JSONEq(t, `{"user":"alice@oidc:127.0.0.1","role":"admin"}`, rec.Body.String())
 	var s wire.Session
 	require.NoError(t, json.Unmarshal(b.do(http.MethodGet, "/api/session", "").Body.Bytes(), &s))
 	require.Equal(t, "oidc", s.Method)
@@ -352,7 +352,7 @@ func TestSignInThroughTheProvider(t *testing.T) {
 	fh.idp.SetClaims(map[string]any{"sub": "u-2", "preferred_username": "rita", "groups": "pco-readers"})
 	r := fh.browser("")
 	require.Equal(t, http.StatusOK, oidcStart(t, fh, r).Code)
-	require.JSONEq(t, `{"user":"rita","role":"reader"}`, r.state().Body.String())
+	require.JSONEq(t, `{"user":"rita@oidc:127.0.0.1","role":"reader"}`, r.state().Body.String())
 	require.JSONEq(t, `{"vmids":[101,102,200,300],"hash":"all"}`, r.do(http.MethodGet, "/api/v1/visible", "").Body.String())
 	require.Equal(t, http.StatusForbidden, r.do(http.MethodPost, "/api/v1/sync", "{}").Code)
 }
@@ -406,7 +406,7 @@ func TestTheProviderLetsInByEmailDomainAndRolesClaim(t *testing.T) {
 	fh.idp.SetClaims(map[string]any{"sub": "u", "email": "alice@example.com", "email_verified": true, roles: []any{"other", "pco_admin"}})
 	b := fh.browser("")
 	require.Equal(t, http.StatusOK, oidcStart(t, fh, b).Code)
-	require.JSONEq(t, `{"user":"alice@example.com","role":"admin"}`, b.state().Body.String())
+	require.JSONEq(t, `{"user":"alice@example.com@oidc:127.0.0.1","role":"admin"}`, b.state().Body.String())
 }
 
 func TestTheProviderSaysNo(t *testing.T) {
