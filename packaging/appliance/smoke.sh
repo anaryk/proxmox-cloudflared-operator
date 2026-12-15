@@ -162,12 +162,22 @@ until inside true 2>/dev/null; do
 	((SECONDS < deadline)) || die "the container did not come up within $limit seconds"
 	sleep 1
 done
-# timeout 0 would wait for ever.
-left=$((deadline - SECONDS))
-((left > 0)) || left=1
-state=$(timeout "$left" systemd-run --machine "$machine" --quiet --wait --pipe --collect -- \
-	systemctl is-system-running --wait </dev/null) || true
-state=${state:-not started within $limit seconds}
+# Asked again every second, not with is-system-running --wait: the first
+# start with a network may install a new systemd, whose re-execution the
+# waiting systemctl misses, and it waits for ever. timeout cannot end it
+# either: --pipe hands the container's process this script's own pipe.
+while :; do
+	state=$(inside systemctl is-system-running 2>/dev/null) || true
+	case $state in
+	initializing | starting | "") ;;
+	*) break ;;
+	esac
+	if ((SECONDS >= deadline)); then
+		state="not started within $limit seconds"
+		break
+	fi
+	sleep 1
+done
 
 user_exists() { inside getent passwd "$1" >/dev/null; }
 
