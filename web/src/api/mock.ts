@@ -2,7 +2,8 @@
 // that pages can be built without a node: VITE_MOCK=1 npm run dev, and
 // VITE_MOCK_STATE=<fixture> (populated, empty, first-run, untagged,
 // tagged-empty, rogue, frozen, rogue-scenario, scenario-populated, large) for
-// another state. Nothing changes: a write is refused as a daemon that is busy
+// another state, and VITE_MOCK_SIGNIN=<variant> (node, node-no-ticket,
+// appliance, sso, sso-only) to start signed out at that sign-in. Nothing changes: a write is refused as a daemon that is busy
 // would refuse it; the doctor and a diagnosis, which only read, get the ones
 // of the fixtures. It is used by vite.config.ts only and is never part of the
 // build.
@@ -37,6 +38,21 @@ interface MockEvent {
 
 const states = ['populated', 'empty', 'first-run', 'untagged', 'tagged-empty', 'rogue', 'frozen', 'rogue-scenario', 'scenario-populated']
 
+// The answers without a session, by the sign-in they offer.
+export const signIns: Record<string, unknown> = {
+  node: { code: 'unauthenticated', methods: ['ticket', 'token'], ticket: true },
+  'node-no-ticket': { code: 'unauthenticated', methods: ['ticket', 'token'], ticket: false },
+  appliance: { code: 'unauthenticated', methods: ['password', 'token'], ticket: false, realms: ['pve', 'pam'] },
+  sso: {
+    code: 'unauthenticated',
+    methods: ['ticket', 'openid', 'oidc', 'token'],
+    ticket: false,
+    openid: [{ realm: 'corp', label: 'Corporate directory' }],
+    sso: { label: 'SSO' },
+  },
+  'sso-only': { code: 'unauthenticated', methods: ['oidc'], ticket: false, sso: { label: 'Example ID' } },
+}
+
 export interface MockAnswer {
   status: number
   headers?: Record<string, string>
@@ -53,8 +69,13 @@ export class Mock {
   events = fixture('events') as MockEvent[]
   hello = fixture('hello') as { boot: string; seq: number }
   signedOut = false
+  unauthenticated: unknown = fixture('unauthenticated')
 
-  constructor(name = 'populated') {
+  constructor(name = 'populated', signIn?: string) {
+    if (signIn && Object.hasOwn(signIns, signIn)) {
+      this.signedOut = true
+      this.unauthenticated = signIns[signIn]
+    }
     this.state = (name === 'large' ? largeState(1000) : fixture(states.includes(name) ? name : 'populated')) as MockState
     this.traffic = trafficOf(this.state, '2026-10-01T12:00:05Z') as MockTraffic
   }
@@ -72,8 +93,17 @@ export class Mock {
     const { pathname, searchParams } = new URL(url, 'https://pve1.example.lan:8643')
     switch (`${method} ${pathname}`) {
       case 'GET /api/session':
-        return this.signedOut ? { status: 401, body: fixture('unauthenticated') } : { status: 200, body: this.session(now) }
+        return this.signedOut ? { status: 401, body: this.unauthenticated } : { status: 200, body: this.session(now) }
       case 'POST /api/session/ticket':
+        if ((this.unauthenticated as { ticket?: boolean }).ticket === false) {
+          return {
+            status: 401,
+            body: {
+              error: 'this browser has no Proxmox VE session for this name; sign in to Proxmox VE at the same address first',
+              code: 'ticket_invalid',
+            },
+          }
+        }
         this.signedOut = false
         return { status: 200, body: this.session(now) }
       case 'POST /api/session/token':
@@ -85,7 +115,13 @@ export class Mock {
       case 'POST /api/session/touch':
         return { status: 204 }
     }
-    if (this.signedOut && pathname.startsWith('/api/v1/')) return { status: 401, body: fixture('unauthenticated') }
+    if (this.signedOut && pathname.startsWith('/api/v1/')) return { status: 401, body: this.unauthenticated }
+    // The sign-ins at an identity provider: here they come back signed in at once.
+    if (method === 'GET' && (pathname === '/api/session/openid/start' || pathname === '/api/session/oidc/start')) {
+      this.signedOut = false
+      const back = searchParams.get('return') ?? '/'
+      return { status: 302, headers: { Location: back.startsWith('/') && !back.startsWith('//') ? back : '/' } }
+    }
     // the doctor is a POST that changes nothing
     if (method === 'POST' && pathname === '/api/v1/doctor') return { status: 200, body: fixture('doctor') }
     // A diagnosis only reads: every hostname gets the one of the fixture.
@@ -184,8 +220,8 @@ export class Mock {
 }
 
 // mockApi is the plugin of the development server that answers /api.
-export function mockApi(name?: string): Plugin {
-  const mock = new Mock(name)
+export function mockApi(name?: string, signIn?: string): Plugin {
+  const mock = new Mock(name, signIn)
   return {
     name: 'pco-mock',
     configureServer(server) {
