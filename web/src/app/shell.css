@@ -308,6 +308,23 @@ main:focus {
   margin-bottom: 14px;
 }
 
+.banners-more > summary {
+  width: fit-content;
+  padding: 2px 0;
+  border-radius: var(--radius);
+  color: var(--accent);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.banners-more[open] > summary {
+  margin-bottom: 8px;
+}
+
+.banners-more .banners {
+  margin-bottom: 0;
+}
+
 .banner .command {
   margin-top: 6px;
 }

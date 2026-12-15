@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { type ReactNode, useSyncExternalStore } from 'react'
 
 import { type AppState, dataAge, lastCycle, monoNow, useApp } from '../api/store'
 import { tooManyText } from '../api/stream'
@@ -410,22 +410,67 @@ function clusterNotices(st: State | undefined, at: (t: string) => ReactNode): Ba
   return out
 }
 
+// Below this width the notices that are not failures fold behind one line,
+// so that a phone shows the page under them without scrolling past them all.
+const phone = '(max-width: 719px)'
+
+function followPhone(changed: () => void): () => void {
+  const query = window.matchMedia(phone)
+  query.addEventListener('change', changed)
+  return () => query.removeEventListener('change', changed)
+}
+
+function usePhone(): boolean {
+  return useSyncExternalStore(followPhone, () => window.matchMedia(phone).matches)
+}
+
+// foldOf splits the banners of a phone: every failure and the first of the
+// others stay; the rest fold, when there are two or more of them.
+export function foldOf(banners: BannerSpec[]): { shown: BannerSpec[]; folded: BannerSpec[] } {
+  const fails = banners.filter((b) => b.tone === 'fail')
+  const others = banners.filter((b) => b.tone !== 'fail')
+  const keep = fails.length > 0 ? 0 : 1
+  const folded = others.slice(keep)
+  if (folded.length < 2) return { shown: banners, folded: [] }
+  return { shown: [...fails, ...others.slice(0, keep)], folded }
+}
+
+function One({ b }: { b: BannerSpec }) {
+  return (
+    <div data-banner={b.key} role={b.tone === 'fail' ? 'alert' : undefined}>
+      <Banner tone={b.tone} action={b.action}>
+        {b.text}
+      </Banner>
+    </div>
+  )
+}
+
 export function Banners() {
   const app = useApp((s) => s)
   // again every second, for the age of the data
   useNow()
   const view = useView()
+  const phoneWide = usePhone()
   const banners = bannersOf(app, monoNow(), view.name)
   if (banners.length === 0) return null
+  const { shown, folded } = phoneWide ? foldOf(banners) : { shown: banners, folded: [] }
   return (
     <div className="banners">
-      {banners.map((b) => (
-        <div key={b.key} data-banner={b.key} role={b.tone === 'fail' ? 'alert' : undefined}>
-          <Banner tone={b.tone} action={b.action}>
-            {b.text}
-          </Banner>
-        </div>
+      {shown.map((b) => (
+        <One key={b.key} b={b} />
       ))}
+      {folded.length > 0 && (
+        <details className="banners-more">
+          <summary>
+            {folded.length} more notice{folded.length === 1 ? '' : 's'}
+          </summary>
+          <div className="banners">
+            {folded.map((b) => (
+              <One key={b.key} b={b} />
+            ))}
+          </div>
+        </details>
+      )}
     </div>
   )
 }
