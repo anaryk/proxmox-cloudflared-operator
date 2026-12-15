@@ -50,12 +50,12 @@ const field = (label: string) => screen.getByLabelText(label) as HTMLInputElemen
 function signInWith(user: string, password: string) {
   fireEvent.change(field('User'), { target: { value: user } })
   fireEvent.change(field('Password'), { target: { value: password } })
-  fireEvent.click(within(screen.getByRole('form', { name: 'With your Proxmox VE user' })).getByRole('button', { name: 'Sign in' }))
+  fireEvent.click(within(screen.getByRole('form', { name: 'Sign in with a Proxmox VE user and password' })).getByRole('button', { name: 'Sign in' }))
 }
 
 test('the user, a realm of the node and the password; nothing of the password stays', async () => {
   const { calls, done, store } = await page(() => signedIn)
-  expect(screen.queryByRole('button', { name: 'Sign in with the Proxmox VE session' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Sign in with Proxmox VE' })).toBeNull()
   const realm = screen.getByLabelText('Realm') as HTMLSelectElement
   expect([...realm.options].map((o) => o.value)).toEqual(['pve', 'pam', 'ad'])
   expect(realm.value).toBe('pve')
@@ -154,9 +154,10 @@ test('a security key cannot work here, and the page says so', async () => {
 
 test('the token goes past the password', async () => {
   const { calls, done } = await page(() => signedIn)
-  expect(screen.getByRole('heading', { name: 'Or with an API token' })).toBeTruthy()
+  // without a button of another method the password is open, the token one disclosure away
+  expect(screen.getByText('Use an API token instead').tagName).toBe('SUMMARY')
   fireEvent.change(field('API token'), { target: { value: 'alice@pve!pco=00000000-0000-0000-0000-000000000000' } })
-  fireEvent.click(within(screen.getByRole('form', { name: 'Or with an API token' })).getByRole('button', { name: 'Sign in' }))
+  fireEvent.click(within(screen.getByRole('form', { name: 'Sign in with an API token' })).getByRole('button', { name: 'Sign in' }))
   await waitFor(() => expect(done).toHaveBeenCalled(), slow)
   expect(calls.at(-1)?.path).toBe('/api/session/token')
 })

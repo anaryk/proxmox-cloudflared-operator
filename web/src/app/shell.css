@@ -460,43 +460,128 @@ main > .card {
   }
 }
 
-/* sign-in */
+/* sign-in: a small card in the middle of the page, the buttons of the
+   methods first, the password and the token behind a disclosure */
 
 .signin-page {
-  display: grid;
-  place-items: start center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
   min-height: 100vh;
-  padding: 48px 16px;
+  padding: 32px 16px;
 }
 
 .signin-card {
-  width: min(560px, 100%);
+  width: min(400px, 100%);
+  padding: 28px 24px 24px;
 }
 
-.signin-card .card-head h1 {
-  font-size: 18px;
+.signin-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 22px;
+  text-align: center;
+}
+
+.signin-mark .mark-icon {
+  width: 44px;
+  height: 44px;
+}
+
+.signin-head h1 {
+  margin: 6px 0 0;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.signin-head p {
+  margin: 0;
+  font-size: 13px;
 }
 
 .signin {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 14px;
 }
 
-.signin h2 {
-  margin: 0 0 6px;
-  font-size: 14.5px;
-}
-
-.signin form {
+.signin-methods {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  gap: 8px;
+}
+
+.signin-methods .btn,
+.signin-local .btn[type="submit"] {
+  justify-content: center;
+  min-height: 40px;
+  width: 100%;
+}
+
+.signin-note {
+  margin: 0 0 2px;
+  font-size: 13px;
+  text-align: center;
+}
+
+.signin-error {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--fail);
+  border-radius: var(--radius);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.signin-error a {
+  white-space: nowrap;
+}
+
+.signin-more {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+
+.signin-local .signin-more {
+  margin-top: 14px;
+}
+
+.signin-more > summary {
+  width: fit-content;
+  margin: 0 auto;
+  border-radius: var(--radius);
+  color: var(--accent);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.signin-more[open] > summary {
+  margin-bottom: 12px;
+}
+
+.signin-local {
+  display: flex;
+  flex-direction: column;
+}
+
+.signin-form form,
+form.signin-form {
+  display: flex;
+  flex-direction: column;
   gap: 10px;
 }
 
-.signin .field {
-  align-self: stretch;
+.signin-form .small {
+  margin: 0;
+  font-size: 12px;
+}
+
+.signin-local .linkbtn {
+  align-self: flex-start;
 }
 
 .secret {
@@ -519,9 +604,9 @@ main > .card {
 }
 
 .signin-foot {
-  padding: 10px 14px;
-  border-top: 1px solid var(--border);
+  max-width: 400px;
   font-size: 12px;
+  text-align: center;
 }
 
 .loading {

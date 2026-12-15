@@ -6,14 +6,17 @@ import { useStore } from '../api/store'
 import { Button } from '../components/Button'
 import { Field } from '../components/Field'
 import { Untrusted } from '../components/Untrusted'
+import { docsUrl } from '../app/docs'
 
-// The privileges pco asks for, and no more: a reader gets PVEAuditor, which
-// holds Sys.Audit and the VM.Audit that says which guests it may see; an
-// admin a role of its own with the two privileges pco checks on /.
-const readerLines = 'pveum acl modify / --roles PVEAuditor --users <user>'
-const adminLines = `pveum role add PCOAdmin --privs "Sys.Audit,Sys.Modify"
-pveum acl modify / --roles PCOAdmin --users <user>`
-const tokenLine = "pveum acl modify / --roles PCOAdmin --tokens '<user>!<name>'"
+// RightsLink is where the documentation says which privileges pco asks for,
+// shown beside a refusal for missing rights only.
+export function RightsLink() {
+  return (
+    <a href={docsUrl('web-ui.md#who-may-do-what')} target="_blank" rel="noopener noreferrer">
+      Which rights does pco need?
+    </a>
+  )
+}
 
 // The refusals of a sign-in the web process words best itself: which
 // address or account was refused, and for how long.
@@ -28,14 +31,15 @@ export function refusal(e: ApiError): string {
   return explain(e).text
 }
 
-// TokenSignIn is the sign-in with a pasted API token, in both profiles, with
-// the lines that give a user or a token the rights pco asks for.
-export function TokenSignIn({ title, onSignedIn, onTry }: { title: string; onSignedIn?: () => void; onTry?: () => void }) {
+// TokenSignIn is the sign-in with a pasted API token, in both profiles. The
+// rights a token needs are in the documentation, which the refusal of a
+// token without them links.
+export function TokenSignIn({ onSignedIn, onTry }: { onSignedIn?: () => void; onTry?: () => void }) {
   const store = useStore()
   const [token, setToken] = useState('')
   const [shown, setShown] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string>()
+  const [error, setError] = useState<{ text: string; rights: boolean }>()
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -47,15 +51,14 @@ export function TokenSignIn({ title, onSignedIn, onTry }: { title: string; onSig
       setToken('')
       onSignedIn?.()
     } catch (err) {
-      setError(err instanceof ApiError ? refusal(err) : String(err))
+      setError(err instanceof ApiError ? { text: refusal(err), rights: err.code === 'forbidden' } : { text: String(err), rights: false })
     } finally {
       setBusy(false)
     }
   }
 
   return (
-    <form onSubmit={(e) => void submit(e)} aria-labelledby="signin-token">
-      <h2 id="signin-token">{title}</h2>
+    <form className="signin-form" onSubmit={(e) => void submit(e)} aria-label="Sign in with an API token">
       <Field
         label="API token"
         hint={
@@ -63,7 +66,19 @@ export function TokenSignIn({ title, onSignedIn, onTry }: { title: string; onSig
             A token of Proxmox VE, <span className="mono">user@realm!tokenid=secret</span>.
           </>
         }
-        error={error !== undefined ? <Untrusted text={error} /> : undefined}
+        error={
+          error !== undefined ? (
+            <>
+              <Untrusted text={error.text} />
+              {error.rights && (
+                <>
+                  {' '}
+                  <RightsLink />
+                </>
+              )}
+            </>
+          ) : undefined
+        }
       >
         {(control) => (
           <span className="secret">
@@ -84,20 +99,6 @@ export function TokenSignIn({ title, onSignedIn, onTry }: { title: string; onSig
       <Button type="submit" variant="primary" disabled={busy || token.trim() === ''}>
         {busy ? 'Signing in…' : 'Sign in'}
       </Button>
-      <p className="muted">The rights pco asks for, given on the node. For a reader:</p>
-      <pre className="snippet">
-        <code>{readerLines}</code>
-      </pre>
-      <p className="muted">For an admin, a role with Sys.Audit and Sys.Modify, nothing more:</p>
-      <pre className="snippet">
-        <code>{adminLines}</code>
-      </pre>
-      <p className="muted">
-        A token with privilege separation needs the same line for itself, with --tokens in place of --users (and PVEAuditor for a reader&apos;s):
-      </p>
-      <pre className="snippet">
-        <code>{tokenLine}</code>
-      </pre>
     </form>
   )
 }

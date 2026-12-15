@@ -6,7 +6,8 @@ import { AppStore } from '../api/store'
 import unauthenticated from '../fixtures/unauthenticated.json'
 import populated from '../fixtures/populated.json'
 import { fakeStore, flush, memoryStorage } from '../test/store'
-import { App, nextOf } from './App'
+import { App } from './App'
+import { nextOf } from './next'
 import { navigate } from './router'
 
 test.each([
