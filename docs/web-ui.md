@@ -229,6 +229,8 @@ There are two ways to sign in at a provider such as Keycloak, Authentik, Authgea
 Google. Neither has code for any provider: what the provider is comes from its discovery
 document and from the settings.
 
+![The sign-in with both: the button of the Proxmox VE session, one for the openid realm by its comment, one for the provider of pco's own, and the API token behind a link](images/ui-signin-sso-light.png)
+
 **An openid realm of Proxmox VE.** When the cluster has a realm of the type `openid` (Datacenter,
 Permissions, Realms), the sign-in page has a button for it, with the realm's comment as its
 text, or its name without one. The user is a user of Proxmox VE, so everything above holds: the
