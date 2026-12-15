@@ -257,7 +257,7 @@ func (g *Gateway) forward(c *gin.Context, rule Rule, r *Reader) {
 		}
 	}
 	if l := g.limits[rule.limit]; l != nil {
-		done, wait, ok := l.start(auth.SessionOf(c).Principal.User, g.now(), rule.Timeout)
+		done, wait, ok := l.start(auth.SessionOf(c).Principal.AccountKey(), g.now(), rule.Timeout)
 		if !ok {
 			after := int(math.Ceil(wait.Seconds()))
 			refuse(c, http.StatusTooManyRequests, wire.Error{

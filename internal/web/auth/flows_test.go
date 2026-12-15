@@ -38,6 +38,8 @@ func flowUsers() pvefake.Users {
 	u.Realms = []pvefake.Realm{
 		{Realm: "sso", Type: "openid", Comment: "Company SSO", User: "olga@sso"},
 		{Realm: "idp", Type: "openid", User: "paul@idp"},
+		// a realm whose provider signs in a user of another realm, which Proxmox VE never does
+		{Realm: "odd", Type: "openid", User: "olga@sso"},
 	}
 	return u
 }
@@ -157,7 +159,7 @@ func TestTheWaysToSignInThatAreOn(t *testing.T) {
 	require.Equal(t, wire.Unauthenticated{
 		Code:    wire.CodeUnauthenticated,
 		Methods: []string{"ticket", "openid", "oidc", "token"},
-		OpenID:  []wire.OpenIDRealm{{Realm: "sso", Label: "Company SSO"}, {Realm: "idp", Label: "idp"}},
+		OpenID:  []wire.OpenIDRealm{{Realm: "sso", Label: "Company SSO"}, {Realm: "idp", Label: "idp"}, {Realm: "odd", Label: "odd"}},
 		SSO:     &wire.SSO{Label: "SSO"},
 	}, u)
 
@@ -218,6 +220,14 @@ func TestAnOpenIDUserWithoutPrivilegesIsRefused(t *testing.T) {
 	b := fh.browser("")
 	rec := b.callback(fh.follow(b.start("/api/session/openid/start?realm=idp")))
 	require.Equal(t, wire.SignInErrorForbidden, signInError(t, rec))
+	require.Empty(t, b.session)
+}
+
+func TestATicketOfAnotherRealmIsRefused(t *testing.T) {
+	fh := newFlowHarness(t, nil, nil)
+	b := fh.browser("")
+	rec := b.callback(fh.follow(b.start("/api/session/openid/start?realm=odd")))
+	require.Equal(t, wire.SignInErrorRefused, signInError(t, rec))
 	require.Empty(t, b.session)
 }
 
