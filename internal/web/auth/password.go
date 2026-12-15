@@ -72,7 +72,7 @@ func (a *Auth) signInPassword(c *gin.Context) {
 	}
 	user, realm := strings.TrimSpace(body.User), strings.TrimSpace(body.Realm)
 	if userForm.MatchString(user) && realmForm.MatchString(realm) {
-		user, realm = ownRealm(user, realm, a.realms.get(c.Request.Context(), a.cfg.Log))
+		user, realm = ownRealm(user, realm, passwordRealms(a.realms.get(c.Request.Context(), a.cfg.Log)))
 	}
 	switch {
 	case !userForm.MatchString(user):
@@ -274,7 +274,7 @@ func (a *Auth) startPassword(c *gin.Context, ticket string) {
 	}
 	p.User = user
 	privs, err := a.pve.Privileges(c.Request.Context(), LoginTicket(ticket), "/")
-	p.Role = roleOf(privs)
+	p.Role = a.privs.role(privs)
 	switch {
 	case errors.Is(err, ErrRefused):
 		a.signInRefused(c, p, "Proxmox VE did not accept the ticket it gave", http.StatusUnauthorized, wire.Error{
@@ -461,17 +461,29 @@ type realmList struct {
 	now   func() time.Time
 
 	mu     sync.Mutex
-	list   []string
+	list   []Realm
 	at     time.Time
 	ok     bool
-	asking flight[struct{}, []string]
+	asking flight[struct{}, []Realm]
 }
 
-func (r *realmList) get(ctx context.Context, log zerolog.Logger) []string {
+// passwordRealms are the ids of the realms whose users have a password
+// Proxmox VE checks: every realm but those of an OpenID Connect provider.
+func passwordRealms(realms []Realm) []string {
+	var out []string
+	for _, r := range realms {
+		if r.Type != RealmOpenID {
+			out = append(out, r.ID)
+		}
+	}
+	return out
+}
+
+func (r *realmList) get(ctx context.Context, log zerolog.Logger) []Realm {
 	if list, fresh := r.cached(); fresh {
 		return list
 	}
-	list, _ := r.asking.do(ctx, struct{}{}, func(ctx context.Context) ([]string, error) {
+	list, _ := r.asking.do(ctx, struct{}{}, func(ctx context.Context) ([]Realm, error) {
 		if list, fresh := r.cached(); fresh {
 			return list, nil
 		}
@@ -489,7 +501,7 @@ func (r *realmList) get(ctx context.Context, log zerolog.Logger) []string {
 	return slices.Clone(list)
 }
 
-func (r *realmList) cached() ([]string, bool) {
+func (r *realmList) cached() ([]Realm, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	age := r.now().Sub(r.at)

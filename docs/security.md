@@ -908,6 +908,47 @@ doctor twice a minute, and a session holds three streams, 200 in all.
 port, so one visit would make a browser use HTTPS for every service of the node's name for a
 year; see [Operations](operations.md#the-web-interface).
 
+### Signing in at an OpenID Connect provider
+
+A sign-in through an openid realm of Proxmox VE is one of Proxmox VE: Proxmox VE is the client of
+the realm's provider, keeps its state, nonce and PKCE, and gives pco a ticket of `user@realm`,
+which pco holds as it holds the ticket of a password, asks again with as the session is used, and
+renews every 15 minutes. What pco adds is the binding of the answer to the browser that asked: the
+start sets the cookie `__Host-pco-signin-flow`, five minutes, good once, `SameSite=Lax` so that it
+comes back with the provider's redirect, and a callback whose state is not that cookie's is
+refused. Without it, an attacker could send a victim's browser to the callback with the
+attacker's own code and sign the victim in as the attacker.
+
+pco's own provider is another kind of sign-in, and weaker in one way by design: its user is not a
+user of Proxmox VE, so nothing can be asked again while the session lasts. pco is the client,
+with the authorization code flow, PKCE (S256), a state and a nonce of 256 random bits each, the
+same cookie, and an ID token it checks for its signature against the provider's keys, its issuer,
+its audience, its expiry and its nonce. The role is the one the groups of the ID token gave at
+sign-in, and holds until the session ends, after `PCO_WEB_OIDC_MAX_AGE`, eight hours by default,
+or 30 minutes without activity; to take it away sooner, restart `pco-web`, which ends every
+session. Nobody is let in by default: a user in neither list of groups is refused, and the lists
+must name at least one group for `pco web` to start. A reader of the provider sees every guest,
+not the guests of a user of Proxmox VE. Such a user is the issuer and the subject of its ID token:
+its sessions are counted by them, and the name a claim gives it is shown and recorded as
+`<name>@oidc:<host of the issuer> (oidc)`. No user of Proxmox VE has a colon in its name, so a user
+of the provider that calls itself `root@pam` is never Proxmox VE's `root@pam`. An email is used as
+the name only when the provider verified it, and `PCO_WEB_OIDC_USER_CLAIM=email` refuses a user
+whose email is not.
+
+Both send the browser back to a path of pco's own only: the path to return to must start with a
+single `/` and hold no quote, space or backslash, or the browser goes to `/`. The callback answers
+with a page that goes on to it, not with a redirect, so that the next request is a navigation of
+pco's own site and carries the session's cookie, which stays `SameSite=Strict`; the code and the
+state leave the address bar with it. Neither the code, the state, the nonce, a token, the client
+secret nor the ticket is ever in the log: the log of requests has no query, and a refused
+sign-in logs its reason only. The client secret is read from a file, the unit's credential
+`oidc-client-secret` or `PCO_WEB_OIDC_CLIENT_SECRET_FILE`, and `pco web` refuses to start with it
+in the environment. The certificate of the provider is always checked, against the system's CAs
+and `PCO_WEB_OIDC_CA_FILE`.
+
+`PCO_WEB_SIGNIN` turns off what is not needed: with `openid,oidc` there is neither a password
+nor a token to guess on the page, and their calls are not there.
+
 ### What a reader sees, and its limit
 
 A reader sees the guests it holds `VM.Audit` on and what belongs to the cluster as a whole, and

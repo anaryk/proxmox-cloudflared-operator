@@ -144,7 +144,7 @@ func TestLoginAtTheFake(t *testing.T) {
 
 	realms, err := l.Realms(ctx)
 	require.NoError(t, err)
-	require.Equal(t, []string{"pam", "pve"}, realms)
+	require.Equal(t, []Realm{{ID: "pam", Type: "pam", Comment: "Linux PAM standard authentication"}, {ID: "pve", Type: "pve", Comment: "Proxmox VE authentication server"}}, realms)
 }
 
 func TestLoginTrust(t *testing.T) {
