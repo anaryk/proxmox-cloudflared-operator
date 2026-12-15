@@ -94,23 +94,32 @@ func TestTwoUsersBehindOneAddressKeepTheirFlows(t *testing.T) {
 	}
 }
 
-func TestAtTheCapAFlowAloneIsNeverPushedOut(t *testing.T) {
+func TestAtTheCapTheBusiestOverItsShareGivesWayElseTheOldest(t *testing.T) {
 	now := time.Now()
-	g := newFlows(4, 4)
-	for _, b := range []string{"one", "two", "three", "four"} {
-		require.True(t, g.add(&flow{id: b, bucket: b, created: now}, "", now))
-	}
-	require.False(t, g.add(&flow{id: "five", bucket: "five", created: now}, "", now), "full of single flows: refused")
-	require.Len(t, g.byID, 4)
-
 	h := newFlows(4, 4)
 	for i := range 3 {
 		require.True(t, h.add(&flow{id: fmt.Sprintf("m-%d", i), bucket: "many", created: now.Add(time.Duration(i))}, "", now))
 	}
-	require.True(t, h.add(&flow{id: "x", bucket: "one", created: now}, "", now))
-	require.True(t, h.add(&flow{id: "y", bucket: "two", created: now}, "", now), "the address over its share gives way")
-	require.NotContains(t, h.byID, "m-0")
-	require.Contains(t, h.byID, "x")
+	require.True(t, h.add(&flow{id: "x", bucket: "one", created: now.Add(-time.Minute)}, "", now))
+	require.True(t, h.add(&flow{id: "y", bucket: "two", created: now}, "", now), "a start below its share is never refused")
+	require.NotContains(t, h.byID, "m-0", "the address over its share gives way")
+	require.Contains(t, h.byID, "x", "though x is older")
+
+	g := newFlows(4, 4)
+	for i, b := range []string{"one", "two", "three", "four"} {
+		require.True(t, g.add(&flow{id: b, bucket: b, created: now.Add(time.Duration(i))}, "", now))
+	}
+	require.True(t, g.add(&flow{id: "five", bucket: "five", created: now}, "", now), "many addresses of one flow each: never refused")
+	require.NotContains(t, g.byID, "one", "the oldest of all gives way")
+	require.Len(t, g.byID, 4)
+}
+
+func TestFlowsAreCountedByTheEndSite(t *testing.T) {
+	require.Equal(t, "192.0.2.7", flowBucket("192.0.2.7"))
+	require.Equal(t, "192.0.2.7", flowBucket("::ffff:192.0.2.7"))
+	require.Equal(t, "2001:db8:aa:bb00::/56", flowBucket("2001:db8:aa:bb12::1"))
+	require.Equal(t, flowBucket("2001:db8:aa:bb00::1"), flowBucket("2001:db8:aa:bbff:ffff::9"), "one /56, one address")
+	require.NotEqual(t, flowBucket("2001:db8:aa:bb00::1"), flowBucket("2001:db8:aa:bc00::1"))
 }
 
 func TestASecondStartReplacesTheFirst(t *testing.T) {
