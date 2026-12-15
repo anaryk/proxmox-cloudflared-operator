@@ -185,11 +185,7 @@ func (p *oidcProvider) oauth(prov *oidc.Provider, redirect string) *oauth2.Confi
 
 // startOIDC sends the browser to the provider.
 func (a *Auth) startOIDC(c *gin.Context) {
-	if !a.admit(c) {
-		return
-	}
-	if ok, _ := a.starts.allow(bucket(client(c.Request)), a.cfg.Now()); !ok {
-		a.flowFailed(c, MethodOIDC, wire.SignInErrorLimited)
+	if !a.admitStart(c, MethodOIDC) {
 		return
 	}
 	prov, err := a.oidc.get(c.Request.Context())
@@ -224,16 +220,8 @@ func (a *Auth) startOIDC(c *gin.Context) {
 // callbackOIDC trades the code for the tokens, checks the ID token, and lets
 // the user in with the role the groups give.
 func (a *Auth) callbackOIDC(c *gin.Context) {
-	if !a.admit(c) {
-		return
-	}
-	fl, ok := a.takeFlow(c, MethodOIDC)
-	switch {
-	case !ok:
-		a.flowFailed(c, MethodOIDC, wire.SignInErrorState)
-		return
-	case c.Query("error") != "" || c.Query("code") == "":
-		a.flowFailed(c, MethodOIDC, wire.SignInErrorDenied)
+	fl, ok := a.callbackFlow(c, MethodOIDC)
+	if !ok {
 		return
 	}
 	ctx := a.oidc.context(c.Request.Context())

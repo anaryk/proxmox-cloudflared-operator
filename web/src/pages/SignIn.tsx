@@ -123,6 +123,7 @@ export function SignInCard({ onSignedIn }: { onSignedIn?: () => void }) {
   const shown: CardError | undefined =
     error ?? (!tried && authError ? { text: refusal(authError), rights: authError.code === 'forbidden' } : undefined)
 
+  const tokenForm = <TokenSignIn onSignedIn={onSignedIn} onTry={() => setTried(true)} />
   const local: ReactNode = (password || token) && (
     <>
       {password && <PasswordSignIn onSignedIn={onSignedIn} onTry={() => setTried(true)} />}
@@ -130,10 +131,10 @@ export function SignInCard({ onSignedIn }: { onSignedIn?: () => void }) {
         (password ? (
           <details className="signin-more">
             <summary>Use an API token instead</summary>
-            <TokenSignIn onSignedIn={onSignedIn} onTry={() => setTried(true)} />
+            {tokenForm}
           </details>
         ) : (
-          <TokenSignIn onSignedIn={onSignedIn} onTry={() => setTried(true)} />
+          tokenForm
         ))}
     </>
   )

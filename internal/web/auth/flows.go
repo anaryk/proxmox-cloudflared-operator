@@ -43,7 +43,7 @@ type flow struct {
 	verifier string // oidc: the PKCE verifier
 	redirect string // the callback address the provider was given
 	returnTo string // where the page goes once signed in
-	bucket   string // the client address it started from, as the limiter counts it
+	bucket   string // the client address it started from, as flowBucket counts it
 	created  time.Time
 }
 
@@ -210,11 +210,38 @@ func (a *Auth) startFlow(c *gin.Context, fl *flow, to string) {
 	c.Abort()
 }
 
-// takeFlow finds the flow of a callback: the browser's cookie, and the state
-// the provider sent back. The cookie is cleared either way.
-func (a *Auth) takeFlow(c *gin.Context, method string) (*flow, bool) {
+// admitStart lets a start of method through: a Host of pco web's, and
+// within the starts a client address may make.
+func (a *Auth) admitStart(c *gin.Context, method string) bool {
+	if !a.admit(c) {
+		return false
+	}
+	if ok, _ := a.starts.allow(bucket(client(c.Request)), a.cfg.Now()); !ok {
+		a.flowFailed(c, method, wire.SignInErrorLimited)
+		return false
+	}
+	return true
+}
+
+// callbackFlow finds the flow of a callback of method: the browser's cookie
+// and the state the provider sent back, then the code the provider gave.
+// The cookie is cleared either way; without a flow, or without a code, the
+// browser goes back to the sign-in.
+func (a *Auth) callbackFlow(c *gin.Context, method string) (*flow, bool) {
+	if !a.admit(c) {
+		return nil, false
+	}
 	http.SetCookie(c.Writer, clearedFlowCookie())
-	return a.flows.take(cookieValue(c.Request, flowCookieName), method, c.Query("state"), a.cfg.Now())
+	fl, ok := a.flows.take(cookieValue(c.Request, flowCookieName), method, c.Query("state"), a.cfg.Now())
+	switch {
+	case !ok:
+		a.flowFailed(c, method, wire.SignInErrorState)
+		return nil, false
+	case c.Query("error") != "" || c.Query("code") == "":
+		a.flowFailed(c, method, wire.SignInErrorDenied)
+		return nil, false
+	}
+	return fl, true
 }
 
 // flowFailed sends the browser to the sign-in page with the reason, and

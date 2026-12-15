@@ -21,11 +21,7 @@ import (
 
 // startOpenID sends the browser to the provider of the realm it asks for.
 func (a *Auth) startOpenID(c *gin.Context) {
-	if !a.admit(c) {
-		return
-	}
-	if ok, _ := a.starts.allow(bucket(client(c.Request)), a.cfg.Now()); !ok {
-		a.flowFailed(c, MethodOpenID, wire.SignInErrorLimited)
+	if !a.admitStart(c, MethodOpenID) {
 		return
 	}
 	realm := c.Query("realm")
@@ -63,27 +59,18 @@ func (a *Auth) startOpenID(c *gin.Context) {
 // callbackOpenID is where the provider sends the browser back: the code is
 // traded for a ticket at Proxmox VE, which checks it with the state it kept.
 func (a *Auth) callbackOpenID(c *gin.Context) {
-	if !a.admit(c) {
-		return
-	}
-	fl, ok := a.takeFlow(c, MethodOpenID)
-	switch {
-	case !ok:
-		a.flowFailed(c, MethodOpenID, wire.SignInErrorState)
-		return
-	case c.Query("error") != "" || c.Query("code") == "":
-		a.flowFailed(c, MethodOpenID, wire.SignInErrorDenied)
+	fl, ok := a.callbackFlow(c, MethodOpenID)
+	if !ok {
 		return
 	}
 	ticket, err := a.login.OpenIDLogin(c.Request.Context(), fl.state, c.Query("code"), fl.redirect)
-	switch {
-	case errors.Is(err, ErrRefused), errors.Is(err, ErrUnknownChallenge):
+	if err != nil {
 		a.cfg.Log.Warn().Err(err).Str("realm", fl.realm).Msg("trading the code of the provider at Proxmox VE")
-		a.flowFailed(c, MethodOpenID, wire.SignInErrorRefused)
-		return
-	case err != nil:
-		a.cfg.Log.Warn().Err(err).Str("realm", fl.realm).Msg("trading the code of the provider at Proxmox VE")
-		a.flowFailed(c, MethodOpenID, wire.SignInErrorUnreachable)
+		code := wire.SignInErrorUnreachable
+		if errors.Is(err, ErrRefused) || errors.Is(err, ErrUnknownChallenge) {
+			code = wire.SignInErrorRefused
+		}
+		a.flowFailed(c, MethodOpenID, code)
 		return
 	}
 	user, ok := ticketUser(ticket)
