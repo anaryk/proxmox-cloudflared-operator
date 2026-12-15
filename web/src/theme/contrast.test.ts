@@ -65,6 +65,8 @@ const pairs: [string, string, number, string, string][] = [
   ['--fail', '--fail-weak', text, '4.55', '4.64'],
   ['--idle', '--idle-weak', text, '4.87', '4.94'],
   ['--traffic-text', '--traffic-weak', text, '4.92', '6.55'],
+  // The tile of the mark, whose portal and node are white on it in both themes.
+  ['--brand', '--surface', graphic, '5.47', '3.09'],
 ]
 
 // The pairs base.css draws besides, at the precision of the weak pairs: the

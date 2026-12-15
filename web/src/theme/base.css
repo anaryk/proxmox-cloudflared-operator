@@ -106,20 +106,31 @@ svg.i {
   vertical-align: -3px;
 }
 
-.mark-icon .mark-tile {
-  fill: var(--traffic);
+.mark-icon {
+  flex: none;
 }
 
-.mark-icon .mark-dot {
+.mark-icon .mark-tile {
+  fill: var(--brand);
+}
+
+.mark-icon .mark-node {
   fill: #fff;
 }
 
-.mark-icon .mark-arrow {
+.mark-icon .mark-portal {
   fill: none;
   stroke: #fff;
-  stroke-width: 2.1;
+  stroke-width: 3.4;
   stroke-linecap: round;
-  stroke-linejoin: round;
+}
+
+.wordmark {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3.2;
+  stroke-linecap: round;
 }
 
 /* cards */

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 88 32" width="176" height="64">
+  <title>pco</title>
+  <rect width="32" height="32" rx="7.5" fill="#0f766e"/>
+  <path d="M8.5 25V15.5a7.5 7.5 0 0 1 15 0V25" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round"/><circle cx="16" cy="19" r="3" fill="#fff"/>
+  <g transform="translate(41 0)" fill="none" stroke="#1c2026" stroke-width="3.2" stroke-linecap="round">
+    <path d="M1.6 10.6v18.9" /><circle cx="7" cy="17" r="5.4" /><path d="M27.8 13.18a5.4 5.4 0 1 0 0 7.64" /><circle cx="39.4" cy="17" r="5.4" />
+  </g>
+</svg>

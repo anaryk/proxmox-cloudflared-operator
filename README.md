@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="web/src/brand/logo-dark.svg">
+  <img alt="pco" src="web/src/brand/logo-light.svg" width="176" height="64">
+</picture>
+
 # pco
 
 pco is a Cloudflare Tunnel operator for Proxmox VE. Tag a guest, list the
