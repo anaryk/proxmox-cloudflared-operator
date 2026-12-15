@@ -5,9 +5,30 @@
 
 # pco
 
+[![ci](https://github.com/anaryk/proxmox-cloudflared-operator/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/anaryk/proxmox-cloudflared-operator/actions/workflows/ci.yml)
+[![release](https://img.shields.io/github/v/release/anaryk/proxmox-cloudflared-operator)](https://github.com/anaryk/proxmox-cloudflared-operator/releases)
+[![licence](https://img.shields.io/github/license/anaryk/proxmox-cloudflared-operator)](LICENSE)
+[![Go Report Card](https://goreportcard.com/badge/github.com/anaryk/proxmox-cloudflared-operator)](https://goreportcard.com/report/github.com/anaryk/proxmox-cloudflared-operator)
+[![docs](https://img.shields.io/badge/docs-anaryk.github.io-0f766e)](https://anaryk.github.io/proxmox-cloudflared-operator/)
+
+
 pco is a Cloudflare Tunnel operator for Proxmox VE. Tag a guest, list the
 hostnames it should serve in its Notes, and pco publishes them through a
 Cloudflare Tunnel.
+
+## Quick start
+
+On a Proxmox VE node, as root:
+
+1. Install and set up: `curl -fsSL https://raw.githubusercontent.com/anaryk/proxmox-cloudflared-operator/main/scripts/install.sh | bash`
+   asks for a [Cloudflare token](docs/cloudflare-token.md) and starts in observe-only mode.
+2. Tag a guest `cf-tunnel` and write `app.example.com -> :3000` in a `cf-tunnel` block of its Notes.
+3. `pco plan` shows what would change, `pco apply` publishes it, `pco status` shows the routes.
+
+The web interface is on port 8643 of the node. Sign in with your Proxmox VE session, an API token, an
+openid realm of Proxmox VE or an OpenID Connect provider of your own ([Web interface](docs/web-ui.md#signing-in)).
+[Settings](docs/settings.md) and the environment of the web interface in [Operations](docs/operations.md)
+are the configuration; the [FAQ](docs/faq.md) answers the usual questions.
 
 ## What it is
 
