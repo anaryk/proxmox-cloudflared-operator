@@ -234,6 +234,10 @@ func (a *app) webPrivileges() (auth.Privileges, error) {
 			return auth.Privileges{}, fmt.Errorf("%s is %q: want a privilege of Proxmox VE, such as Sys.Audit", name, v)
 		}
 	}
+	if p.Reader == p.Admin {
+		// every reader would be an admin
+		return auth.Privileges{}, fmt.Errorf("PCO_WEB_ADMIN_PRIVILEGE and PCO_WEB_READER_PRIVILEGE are both %q: an admin needs a privilege a reader does not have", p.Admin)
+	}
 	return p, nil
 }
 
@@ -260,7 +264,7 @@ func (a *app) oidcConfig() (*auth.OIDCConfig, error) {
 			oidcSecretName + " of pco-web.service or PCO_WEB_OIDC_CLIENT_SECRET_FILE")
 	}
 	c := &auth.OIDCConfig{
-		Issuer:       strings.TrimSuffix(issuer, "/"),
+		Issuer:       issuer,
 		ClientID:     a.getenv("PCO_WEB_OIDC_CLIENT_ID"),
 		RedirectURL:  a.getenv("PCO_WEB_OIDC_REDIRECT_URL"),
 		Label:        a.getenv("PCO_WEB_OIDC_LABEL"),
