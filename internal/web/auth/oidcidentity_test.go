@@ -64,3 +64,16 @@ func TestAnEmailNamesTheUserOnlyWhenVerified(t *testing.T) {
 	require.Equal(t, RoleNone, role)
 	require.Contains(t, why, "not verified")
 }
+
+func TestFlowsRefuseWhenFullAndKeepOnePerBrowser(t *testing.T) {
+	f, now := newFlows(2), time.Now()
+	require.True(t, f.add(&flow{id: "a", method: MethodOIDC, state: "s", created: now}, "", now))
+	require.True(t, f.add(&flow{id: "b", method: MethodOIDC, state: "s", created: now}, "a", now), "the browser's earlier flow makes room")
+	_, ok := f.take("a", MethodOIDC, "s", now)
+	require.False(t, ok, "a second start drops the first")
+	require.True(t, f.add(&flow{id: "c", method: MethodOIDC, state: "s", created: now}, "", now))
+	require.False(t, f.add(&flow{id: "d", method: MethodOIDC, state: "s", created: now}, "", now), "full: refused, nobody's flow evicted")
+	_, ok = f.take("b", MethodOIDC, "s", now)
+	require.True(t, ok)
+	require.True(t, f.add(&flow{id: "e", method: MethodOIDC, state: "s", created: now.Add(flowLife)}, "", now.Add(flowLife)), "expired flows make room")
+}

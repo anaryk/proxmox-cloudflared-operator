@@ -121,6 +121,7 @@ type Auth struct {
 	tokenChecks flight[string, Role]   // by session id
 	renewals    flight[string, string] // by session id
 	limit       *limiter
+	starts      *limiter // the starts at a provider, counted apart from sign-ins
 	lockout     *lockout
 	pending     *pendingSteps
 	realms      *realmList
@@ -149,6 +150,7 @@ func New(p PVE, cfg Config) *Auth {
 		sessions: newStore(),
 		tickets:  newTicketChecks(p, cfg.Now, privs),
 		limit:    newLimiter(maxLimitedPeers),
+		starts:   newLimiter(maxLimitedPeers),
 		methods:  enabled(cfg),
 		privs:    privs,
 		flows:    newFlows(maxFlows),

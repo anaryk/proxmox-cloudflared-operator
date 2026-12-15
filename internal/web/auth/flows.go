@@ -45,7 +45,8 @@ type flow struct {
 }
 
 // flows keep the sign-ins that wait, each for five minutes and at most max
-// of them, the oldest out first.
+// of them. A start beyond max is refused: evicting the oldest would let
+// anyone who sends starts push out the sign-ins of others.
 type flows struct {
 	max int
 
@@ -55,24 +56,22 @@ type flows struct {
 
 func newFlows(max int) *flows { return &flows{max: max, byID: map[string]*flow{}} }
 
-func (f *flows) add(fl *flow, now time.Time) {
+// add keeps fl in place of the browser's earlier flow, previous, and says
+// false when max flows wait already.
+func (f *flows) add(fl *flow, previous string, now time.Time) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	delete(f.byID, previous)
 	for id, o := range f.byID {
 		if now.Sub(o.created) >= flowLife {
 			delete(f.byID, id)
 		}
 	}
-	for len(f.byID) >= f.max {
-		var oldest *flow
-		for _, o := range f.byID {
-			if oldest == nil || o.created.Before(oldest.created) {
-				oldest = o
-			}
-		}
-		delete(f.byID, oldest.id)
+	if len(f.byID) >= f.max {
+		return false
 	}
 	f.byID[fl.id] = fl
+	return true
 }
 
 // take removes the flow id of method and returns it, when it is there, not
@@ -140,7 +139,10 @@ func (a *Auth) startFlow(c *gin.Context, fl *flow, to string) {
 	}
 	now := a.cfg.Now()
 	fl.id, fl.created = id, now
-	a.flows.add(fl, now)
+	if !a.flows.add(fl, cookieValue(c.Request, flowCookieName), now) {
+		a.flowFailed(c, fl.method, wire.SignInErrorLimited)
+		return
+	}
 	http.SetCookie(c.Writer, flowCookie(id))
 	c.Header("Cache-Control", "no-store")
 	c.Redirect(http.StatusFound, to)
