@@ -3,7 +3,7 @@ import { type ReactNode, useEffect, useState } from 'react'
 import { ApiError } from '../api/client'
 import { useApp, useStore } from '../api/store'
 import { About, notAffiliated } from '../app/About'
-import { nextOf } from '../app/next'
+import { nextOf, ownPath } from '../app/next'
 import { navigate } from '../app/router'
 import { Button } from '../components/Button'
 import { MarkIcon } from '../components/icons'
@@ -23,24 +23,31 @@ const callbackErrors: Record<string, { text: string; rights?: boolean }> = {
   limited: { text: 'Too many sign-ins from this address. Wait a minute, then try again.' },
 }
 
-// The error of the sign-in an identity provider sent back, read once from
-// the address, which then loses it.
-function takeCallbackError(): { text: string; rights?: boolean } | undefined {
+// The error of the sign-in an identity provider sent back, which only
+// /signin carries, as /signin?error=<code>.
+function callbackError(): { text: string; rights?: boolean } | undefined {
+  const { pathname, search } = window.location
+  const code = pathname === '/signin' ? new URLSearchParams(search).get('error') : null
+  if (code === null) return undefined
+  return Object.hasOwn(callbackErrors, code) ? callbackErrors[code] : { text: 'The sign-in failed. Try again.' }
+}
+
+// dropCallbackError takes the code out of the address once it is shown.
+function dropCallbackError(): void {
   const { pathname, search, hash } = window.location
   const params = new URLSearchParams(search)
-  const code = params.get('error')
-  if (code === null) return undefined
+  if (pathname !== '/signin' || !params.has('error')) return
   params.delete('error')
   const rest = params.toString()
   navigate(`${pathname}${rest ? `?${rest}` : ''}${hash ?? ''}`, true)
-  return Object.hasOwn(callbackErrors, code) ? callbackErrors[code] : { text: 'The sign-in failed. Try again.' }
 }
 
 // returnPath is where the browser comes back to after a sign-in at an
 // identity provider: the page asked for at /signin, else this page.
 function returnPath(): string {
   const { pathname, search } = window.location
-  return pathname === '/signin' ? nextOf(search) : pathname + search
+  if (pathname === '/signin') return nextOf(search)
+  return ownPath(pathname) ? pathname + search : '/'
 }
 
 interface CardError {
@@ -62,10 +69,12 @@ export function SignInCard({ onSignedIn }: { onSignedIn?: () => void }) {
   // why the page could not sign in by itself, as it loaded
   const authError = useApp((s) => s.authError)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<CardError | undefined>(() => takeCallbackError())
+  const [error, setError] = useState<CardError | undefined>(callbackError)
   // once the user tried a sign-in here, its own outcome is said instead
   const [tried, setTried] = useState(false)
   const signedOut = store.signedOutHere()
+  // The code is read as the card is made and leaves the address after.
+  useEffect(dropCallbackError, [])
   // A page the browser brings back from its cache, with Back from the
   // provider, takes clicks again.
   useEffect(() => {

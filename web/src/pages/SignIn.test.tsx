@@ -202,3 +202,10 @@ test('too many sign-ins started is said as a wait', async () => {
   await signedOutWith({ code: 'unauthenticated', methods: ['oidc'], ticket: false, sso: { label: 'SSO' } })
   expect(screen.getByRole('alert').textContent).toBe('Too many sign-ins from this address. Wait a minute, then try again.')
 })
+
+test('an error in the address of another page is not the sign-in’s, and stays', async () => {
+  window.history.replaceState(null, '', '/routes?error=forbidden')
+  await signedOutWith({ code: 'unauthenticated', methods: ['oidc'], ticket: false, sso: { label: 'SSO' } })
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(window.location.search).toBe('?error=forbidden')
+})
