@@ -43,14 +43,27 @@ func banner(colour bool) string {
 }
 
 // showBanner says whether the banner goes to w, and in colour: only to a
-// terminal that is not dumb, so that a pipe, a file or a script reads the
-// output as it always was; NO_COLOR, set to anything, leaves the colour
+// terminal that is not dumb and reads UTF-8, so that a pipe, a file or a
+// script reads the output as it always was and the console of a node with
+// LANG=C shows no broken box; NO_COLOR, set to anything, leaves the colour
 // out (https://no-color.org).
 func (a *app) showBanner(w io.Writer) (show, colour bool) {
-	if a.stdoutTerminal == nil || !a.stdoutTerminal(w) || a.getenv("TERM") == "dumb" {
+	if a.stdoutTerminal == nil || !a.stdoutTerminal(w) || a.getenv("TERM") == "dumb" || !a.utf8Locale() {
 		return false, false
 	}
 	return true, a.getenv("NO_COLOR") == ""
+}
+
+// utf8Locale says whether the locale's character set is UTF-8: the first
+// of LC_ALL, LC_CTYPE and LANG that is set decides, as for setlocale.
+func (a *app) utf8Locale() bool {
+	for _, name := range []string{"LC_ALL", "LC_CTYPE", "LANG"} {
+		if v := a.getenv(name); v != "" {
+			v = strings.ToLower(v)
+			return strings.Contains(v, "utf-8") || strings.Contains(v, "utf8")
+		}
+	}
+	return false
 }
 
 // bannerFor is the banner for w, or nothing when showBanner leaves it out.
