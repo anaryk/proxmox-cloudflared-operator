@@ -14,6 +14,10 @@ export const limits = { file: 400 * 1024, total: 8 * 1024 * 1024 }
 
 const kinds = new Set(['.png', '.jpg', '.jpeg', '.webp'])
 
+// The images that are for somewhere else than a page: the picture GitHub shows
+// for a link to the repository, which its settings take.
+const shownElsewhere = new Set(['images/social-preview.png'])
+
 // pages lists the Markdown files of docs/ and of its directories one down,
 // which is as deep as the package ships.
 function pages(docs) {
@@ -79,7 +83,7 @@ export function check(docs, { file = limits.file, total = limits.total } = {}) {
     }
   }
 
-  const used = new Set()
+  const used = new Set(shownElsewhere)
   for (const page of pages(docs)) {
     for (const { alt, src } of imagesOf(readFileSync(join(docs, page), 'utf8'))) {
       if (/^[a-z][a-z0-9+.-]*:|^\/\//i.test(src)) {

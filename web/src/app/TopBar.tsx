@@ -2,7 +2,7 @@ import { type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } f
 
 import { type AppState, dataAge, monoNow, useApp, useStore } from '../api/store'
 import { IconButton } from '../components/Button'
-import { MarkIcon, MenuIcon, type Tone, ToneIcon, UserIcon, WarnIcon } from '../components/icons'
+import { MarkIcon, MenuIcon, type Tone, ToneIcon, UserIcon, WarnIcon, Wordmark } from '../components/icons'
 import { Pill } from '../components/Pill'
 import { durationText } from '../text/duration'
 import { egressText, inventoryText, modeText, writerText } from '../text/words'
@@ -234,7 +234,7 @@ export function TopBar({ navOpen, onNav, onAbout }: { navOpen: boolean; onNav: (
       </span>
       <Link to="/" className="mark" aria-label="pco, overview">
         <MarkIcon />
-        <span aria-hidden="true">pco</span>
+        <Wordmark />
       </Link>
       {node && (
         <span className="chip" title="Node and profile">

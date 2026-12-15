@@ -21,6 +21,7 @@
   --traffic: #ea7317;
   --traffic-text: #a84e00;
   --traffic-weak: #fdeedf;
+  --brand: #0f766e;
   --ok: #177a34;
   --ok-weak: #e7f4ea;
   --warn: #8f5f00;
@@ -58,6 +59,7 @@
     --traffic: #f3862a;
     --traffic-text: #f59a4a;
     --traffic-weak: #3a2614;
+    --brand: #0f766e;
     --ok: #3fb950;
     --ok-weak: #15291b;
     --warn: #d4a72c;
@@ -88,6 +90,7 @@
   --traffic: #f3862a;
   --traffic-text: #f59a4a;
   --traffic-weak: #3a2614;
+  --brand: #0f766e;
   --ok: #3fb950;
   --ok-weak: #15291b;
   --warn: #d4a72c;
