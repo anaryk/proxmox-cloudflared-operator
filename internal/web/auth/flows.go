@@ -4,6 +4,7 @@ import (
 	"crypto/subtle"
 	"html"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"strings"
@@ -28,7 +29,7 @@ import (
 const (
 	flowCookieName = "__Host-pco-signin-flow"
 	flowLife       = 5 * time.Minute
-	maxFlows       = 20000 // of all clients
+	maxFlows       = 10000 // of all clients; a flow is a few hundred bytes
 	maxClientFlows = 20    // of one client address (bucket); a NAT puts several users behind one
 )
 
@@ -46,13 +47,18 @@ type flow struct {
 	created  time.Time
 }
 
-// flows keep the sign-ins that wait, each for five minutes. A flow is
-// never pushed out by another client's: a client address that has
-// perClient flows waiting is refused another start, and that address only,
-// as several users behind one NAT share it. Past max of all clients a start
-// takes the place of the oldest flow of an address holding more than its
-// fair share, max over the addresses waiting, and more than one; without
-// such an address it is refused.
+// flows keep the sign-ins that wait, each for five minutes. They are
+// counted by client address, flowBucket's: a client address with perClient
+// flows waiting is refused another start, that address only, and nothing of
+// another address is pushed out for it. Past max of all clients a start
+// takes the place of the oldest flow of the busiest address when that one
+// holds more than its fair share, max over the addresses waiting, and more
+// than one; else of the oldest flow of all. A start within its address's
+// limit is never refused.
+//
+// What this leaves open, and is accepted for the admin interface of a node:
+// an attacker with very many /56 prefixes can churn the flows of all clients
+// at the cap, and a user whose flow went starts the sign-in again.
 type flows struct {
 	max, perClient int
 
@@ -65,7 +71,7 @@ func newFlows(max, perClient int) *flows {
 }
 
 // add keeps fl in place of the browser's earlier flow, previous, and says
-// false when it was refused.
+// false when its address has perClient flows waiting.
 func (f *flows) add(fl *flow, previous string, now time.Time) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -84,26 +90,43 @@ func (f *flows) add(fl *flow, previous string, now time.Time) bool {
 		return false
 	}
 	if len(f.byID) >= f.max {
-		fair := f.max / max(len(count), 1)
-		busiest := ""
+		fair, busiest := f.max/max(len(count), 1), ""
 		for b, n := range count {
-			if n > fair && n > 1 && (busiest == "" || n > count[busiest]) {
+			if busiest == "" || n > count[busiest] {
 				busiest = b
 			}
 		}
-		if busiest == "" {
-			return false
+		if count[busiest] > fair && count[busiest] > 1 {
+			f.evictOldest(busiest)
+		} else {
+			f.evictOldest("")
 		}
-		f.evictOldest(busiest)
 	}
 	f.byID[fl.id] = fl
 	return true
 }
 
+// flowBucket is the address flows are counted by: an IPv4 address, or the
+// /56 of an IPv6 address, the end site a provider commonly gives one client.
+func flowBucket(addr string) string {
+	ip, err := netip.ParseAddr(addr)
+	switch {
+	case err != nil:
+		return addr
+	case ip.Is4() || ip.Is4In6():
+		return ip.Unmap().String()
+	}
+	if network, err := ip.Prefix(56); err == nil {
+		return network.String()
+	}
+	return addr
+}
+
+// evictOldest pushes out the oldest flow of bucket, of all with "".
 func (f *flows) evictOldest(bucket string) {
 	var oldest *flow
 	for _, o := range f.byID {
-		if o.bucket == bucket && (oldest == nil || o.created.Before(oldest.created)) {
+		if (bucket == "" || o.bucket == bucket) && (oldest == nil || o.created.Before(oldest.created)) {
 			oldest = o
 		}
 	}
@@ -176,7 +199,7 @@ func (a *Auth) startFlow(c *gin.Context, fl *flow, to string) {
 		return
 	}
 	now := a.cfg.Now()
-	fl.id, fl.created, fl.bucket = id, now, bucket(client(c.Request))
+	fl.id, fl.created, fl.bucket = id, now, flowBucket(client(c.Request))
 	if !a.flows.add(fl, cookieValue(c.Request, flowCookieName), now) {
 		a.flowFailed(c, fl.method, wire.SignInErrorLimited)
 		return
