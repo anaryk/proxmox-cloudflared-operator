@@ -16,7 +16,7 @@
     "test": "node --test \"scripts/*.test.mjs\" \".vitepress/markdown/*.test.mjs\" \"test/*.test.mjs\""
   },
   "dependencies": {
-    "mermaid": "12.1.0",
+    "mermaid": "12.4.1",
     "vitepress": "2.0.0-alpha.20"
   },
   "devDependencies": {
