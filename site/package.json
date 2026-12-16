@@ -17,7 +17,7 @@
   },
   "dependencies": {
     "mermaid": "12.4.1",
-    "vitepress": "2.0.0-alpha.20"
+    "vitepress": "2.0.0-alpha.21"
   },
   "devDependencies": {
     "markdownlint-cli2": "0.24.2"
