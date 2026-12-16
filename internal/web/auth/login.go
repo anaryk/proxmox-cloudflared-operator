@@ -27,8 +27,26 @@ type Login interface {
 	Renew(ctx context.Context, user, ticket string) (string, error)
 	// Realms lists the realms of access/domains, which Proxmox VE gives
 	// anyone who asks; the default realm first.
-	Realms(ctx context.Context) ([]string, error)
+	Realms(ctx context.Context) ([]Realm, error)
+	// OpenIDAuthURL asks Proxmox VE for the address of the OpenID Connect
+	// provider of an openid realm to send the browser to, which comes back to
+	// redirect. Proxmox VE keeps the state, nonce and PKCE of the sign-in.
+	OpenIDAuthURL(ctx context.Context, realm, redirect string) (string, error)
+	// OpenIDLogin trades the code the provider gave for a ticket, with the
+	// state of its address and the same redirect. A code Proxmox VE does not
+	// accept is ErrRefused.
+	OpenIDLogin(ctx context.Context, state, code, redirect string) (string, error)
 }
+
+// Realm is a realm of Proxmox VE: its id, its type ("pam", "pve", "ldap",
+// "ad", "openid") and the comment an admin gave it.
+type Realm struct {
+	ID, Type, Comment string
+}
+
+// RealmOpenID is the type of a realm whose users sign in at an OpenID
+// Connect provider: they have no password Proxmox VE could check.
+const RealmOpenID = "openid"
 
 // Challenge is a pending second factor: the partial ticket Proxmox VE gave
 // for the password, and the kinds of second factor it takes.
@@ -122,25 +140,64 @@ func (l *loginClient) Renew(ctx context.Context, user, ticket string) (string, e
 	return a.Ticket, nil
 }
 
-func (l *loginClient) Realms(ctx context.Context) ([]string, error) {
+func (l *loginClient) Realms(ctx context.Context) ([]Realm, error) {
 	var rows []struct {
 		Realm   string `json:"realm"`
+		Type    string `json:"type"`
+		Comment string `json:"comment"`
 		Default any    `json:"default"`
 	}
 	if err := l.call(ctx, http.MethodGet, "access/domains", nil, nil, &rows); err != nil {
 		return nil, fmt.Errorf("listing the realms: %w", err)
 	}
-	var out []string
+	var out []Realm
 	for _, r := range rows {
+		realm := Realm{ID: r.Realm, Type: r.Type, Comment: cleanComment(r.Comment)}
 		switch {
-		case !realmForm.MatchString(r.Realm) || slices.Contains(out, r.Realm):
+		case !realmForm.MatchString(r.Realm) || slices.ContainsFunc(out, func(o Realm) bool { return o.ID == r.Realm }):
 		case truthy(r.Default):
-			out = slices.Insert(out, 0, r.Realm)
+			out = slices.Insert(out, 0, realm)
 		default:
-			out = append(out, r.Realm)
+			out = append(out, realm)
 		}
 	}
 	return out, nil
+}
+
+// cleanComment is the comment of a realm as a label of a button: one line of
+// at most 64 printable characters, or nothing.
+func cleanComment(s string) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if len(s) > 64 || strings.ContainsFunc(s, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
+		return ""
+	}
+	return s
+}
+
+func (l *loginClient) OpenIDAuthURL(ctx context.Context, realm, redirect string) (string, error) {
+	var u string
+	if err := l.call(ctx, http.MethodPost, "access/openid/auth-url", url.Values{"realm": {realm}, "redirect-url": {redirect}}, nil, &u); err != nil {
+		return "", err
+	}
+	if u == "" {
+		return "", fmt.Errorf("%w: its answer holds no address", ErrUnreachable)
+	}
+	return u, nil
+}
+
+func (l *loginClient) OpenIDLogin(ctx context.Context, state, code, redirect string) (string, error) {
+	var a ticketAnswer
+	err := l.call(ctx, http.MethodPost, "access/openid/login", url.Values{"state": {state}, "code": {code}, "redirect-url": {redirect}}, nil, &a)
+	switch {
+	case err != nil:
+		return "", err
+	case a.Ticket == "" || a.Username == "":
+		return "", fmt.Errorf("%w: its answer holds no ticket", ErrUnreachable)
+	}
+	if _, partial := partialData(a.Ticket); partial {
+		return "", fmt.Errorf("%w: it asked for a second factor after the provider", ErrUnknownChallenge)
+	}
+	return a.Ticket, nil
 }
 
 // partialData is the data of a partial ticket, PVE:!tfa!<challenge>:..., and

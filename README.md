@@ -54,8 +54,10 @@ application.
   guest.
 - Says what it does and why, with `pco status`, `pco routes`, `pco diagnose <hostname>` and
   `pco doctor`.
-- Has a web interface on the node, where a Proxmox user signs in with their own login:
-  readers look at the routes, tunnels and traffic, and admins act on them.
+- Has a web interface on the node, where a Proxmox user signs in with their own login, the
+  session of Proxmox VE, a password, an API token or any OpenID Connect realm of Proxmox VE, or
+  through an OpenID Connect provider of its own: readers look at the routes, tunnels and
+  traffic, and admins act on them.
 - Installs on the node, or as an appliance, a container that holds pco and its connectors
   and leaves the node itself without them (see [Profiles](docs/profiles.md)).
 - Runs on every node of a cluster: each node serves its own connectors, and one node, the
@@ -148,6 +150,23 @@ Then, on a node where pco is set up:
 
 `app.example.com` now goes through the tunnel to port 3000 of the guest. A new install
 only observes until `pco apply`.
+
+## Signing in to the web interface
+
+A Proxmox VE user signs in with the session of Proxmox VE in the same browser, or an API token;
+an openid realm of the cluster gets a button of its own with no setting in pco. To sign in at
+an OpenID Connect provider of pco's own instead, with the role from its groups, add to
+`/etc/default/pco-web`:
+
+    PCO_WEB_OIDC_ISSUER=https://id.example.com
+    PCO_WEB_OIDC_CLIENT_ID=pco
+    PCO_WEB_OIDC_ADMIN_GROUPS=pco-admins
+    PCO_WEB_OIDC_READER_GROUPS=pco-readers
+    # Only the providers: no password or token on the page.
+    PCO_WEB_SIGNIN=openid,oidc
+
+with the client secret handed to the unit as the credential `oidc-client-secret`.
+[Web interface](docs/web-ui.md#signing-in) has every way and what it checks.
 
 ## Documentation
 

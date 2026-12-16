@@ -266,12 +266,33 @@ func ticketUser(ticket string) (string, bool) {
 	return parts[1], true
 }
 
-// roleOf is the role the privileges at / give.
-func roleOf(privs map[string]bool) Role {
+// Privileges are the privileges at / that make a reader and an admin:
+// Sys.Audit and Sys.Modify unless PCO_WEB_READER_PRIVILEGE and
+// PCO_WEB_ADMIN_PRIVILEGE name others.
+type Privileges struct{ Reader, Admin string }
+
+// The privileges a role needs at / by default.
+const (
+	DefaultReaderPrivilege = "Sys.Audit"
+	DefaultAdminPrivilege  = "Sys.Modify"
+)
+
+func (p Privileges) withDefaults() Privileges {
+	if p.Reader == "" {
+		p.Reader = DefaultReaderPrivilege
+	}
+	if p.Admin == "" {
+		p.Admin = DefaultAdminPrivilege
+	}
+	return p
+}
+
+// role is the role the privileges at / give.
+func (p Privileges) role(privs map[string]bool) Role {
 	switch {
-	case privs["Sys.Modify"]:
+	case privs[p.Admin]:
 		return RoleAdmin
-	case privs["Sys.Audit"]:
+	case privs[p.Reader]:
 		return RoleReader
 	}
 	return RoleNone
@@ -294,16 +315,17 @@ type ticketCheck struct {
 // once for the requests that find no answer at the same time. Refusals are
 // not kept: a refused ticket ends its session.
 type ticketChecks struct {
-	pve PVE
-	now func() time.Time
+	pve   PVE
+	now   func() time.Time
+	privs Privileges
 
 	mu     sync.Mutex
 	byHash map[[sha256.Size]byte]ticketCheck
 	asking flight[[sha256.Size]byte, ticketCheck]
 }
 
-func newTicketChecks(pve PVE, now func() time.Time) *ticketChecks {
-	return &ticketChecks{pve: pve, now: now, byHash: map[[sha256.Size]byte]ticketCheck{}}
+func newTicketChecks(pve PVE, now func() time.Time, privs Privileges) *ticketChecks {
+	return &ticketChecks{pve: pve, now: now, privs: privs, byHash: map[[sha256.Size]byte]ticketCheck{}}
 }
 
 func (t *ticketChecks) check(ctx context.Context, ticket string) (ticketCheck, error) {
@@ -338,7 +360,7 @@ func (t *ticketChecks) ask(ctx context.Context, h [sha256.Size]byte, ticket stri
 	if !ok {
 		return ticketCheck{}, fmt.Errorf("%w: the ticket names no user", ErrRefused)
 	}
-	got := ticketCheck{user: user, role: roleOf(privs), at: now}
+	got := ticketCheck{user: user, role: t.privs.role(privs), at: now}
 
 	t.mu.Lock()
 	defer t.mu.Unlock()

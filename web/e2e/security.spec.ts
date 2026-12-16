@@ -52,6 +52,9 @@ test('a guest name is shown as text, its controls as markers', async ({ page, co
   st.unapproved = [{ kind: 'qemu', vmid: 166, name, identity: 'uuid:166', hostnames: ['evil.example.com'], why: ['admission mode approve'] }]
   await fake.post('/state', st)
 
+  // a phone folds the notices that are not failures behind one line
+  const more = page.locator('.banners-more > summary')
+  if (await more.count()) await more.click()
   const banner = page.locator('[data-banner="approval"]')
   await expect(banner).toContainText('evil⟨U+202E⟩txt.exe<img src=x onerror="window.pcoRan=1">')
   await expect(banner.getByText('⟨U+202E⟩', { exact: true })).toBeVisible()

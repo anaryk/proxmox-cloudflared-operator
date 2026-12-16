@@ -30,8 +30,9 @@ export default defineConfig({
       },
     }),
     // VITE_MOCK=1 npm run dev: the development server answers /api from the
-    // fixtures, VITE_MOCK_STATE names the state (src/api/mock.ts).
-    process.env.VITE_MOCK === '1' && mockApi(process.env.VITE_MOCK_STATE),
+    // fixtures, VITE_MOCK_STATE names the state and VITE_MOCK_SIGNIN a sign-in
+    // to start at (src/api/mock.ts).
+    process.env.VITE_MOCK === '1' && mockApi(process.env.VITE_MOCK_STATE, process.env.VITE_MOCK_SIGNIN),
   ],
   build: {
     outDir: dist,

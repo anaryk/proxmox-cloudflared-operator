@@ -36,6 +36,19 @@ import (
 // Users is the content of users.json.
 type Users struct {
 	Users []User `json:"users"`
+	// Realms are realms of more types, beside pam, pve and the ldap realm
+	// each user of another realm makes.
+	Realms []Realm `json:"realms,omitempty"`
+}
+
+// Realm is a realm of access/domains. An openid one signs its User in at
+// once through a provider of the fake's own, at /openid/authorize on the
+// fake's host, as soon as the browser comes.
+type Realm struct {
+	Realm   string `json:"realm"`
+	Type    string `json:"type"`
+	Comment string `json:"comment,omitempty"`
+	User    string `json:"user,omitempty"` // openid: who signs in
 }
 
 // User is a Proxmox VE user, with what it may do and the credentials it signs
@@ -82,11 +95,28 @@ type Fake struct {
 	calls    map[string]int
 	partials map[string]string // the partial tickets of challenges, to their user
 	issued   int
+	realms   []Realm
+	openid   map[string]*openidState // the sign-ins at openid realms, by state
+}
+
+// openidState is a sign-in at an openid realm, as Proxmox VE keeps it
+// between auth-url and login.
+type openidState struct {
+	realm, redirect, code string
 }
 
 // New returns a fake for users on the node named node.
 func New(node string, users Users) (*Fake, error) {
-	f := &Fake{node: node, users: map[string]*User{}, calls: map[string]int{}, partials: map[string]string{}}
+	f := &Fake{node: node, users: map[string]*User{}, calls: map[string]int{}, partials: map[string]string{}, openid: map[string]*openidState{}}
+	for _, r := range users.Realms {
+		if r.Realm == "" || r.Type == "" {
+			return nil, fmt.Errorf("realm %q needs a name and a type", r.Realm)
+		}
+		if r.Type == "openid" && r.User == "" {
+			return nil, fmt.Errorf("openid realm %s needs the user it signs in", r.Realm)
+		}
+	}
+	f.realms = users.Realms
 	for i := range users.Users {
 		u := users.Users[i]
 		if err := check(u); err != nil {
@@ -208,10 +238,16 @@ func (f *Fake) Calls(endpoint string) int {
 
 const apiPrefix = "/api2/json/"
 
-// ServeHTTP answers the calls of the API under /api2/json.
+// ServeHTTP answers the calls of the API under /api2/json, and the provider
+// of the openid realms at /openid/authorize.
 func (f *Fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == "/openid/authorize" {
+		f.authorize(w, r)
+		return
+	}
 	endpoint, ok := strings.CutPrefix(r.URL.Path, apiPrefix)
-	if !ok || (r.Method != http.MethodGet && (r.Method != http.MethodPost || endpoint != "access/ticket")) {
+	posts := endpoint == "access/ticket" || endpoint == "access/openid/auth-url" || endpoint == "access/openid/login"
+	if !ok || (r.Method != http.MethodGet && (r.Method != http.MethodPost || !posts)) {
 		answer(w, http.StatusNotImplemented, nil)
 		return
 	}
@@ -219,7 +255,14 @@ func (f *Fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer f.mu.Unlock()
 	f.calls[endpoint]++
 	if r.Method == http.MethodPost {
-		f.ticket(w, r)
+		switch endpoint {
+		case "access/openid/auth-url":
+			f.authURL(w, r)
+		case "access/openid/login":
+			f.openidLogin(w, r)
+		default:
+			f.ticket(w, r)
+		}
 		return
 	}
 	if endpoint == "access/domains" {
@@ -452,11 +495,83 @@ func (f *Fake) domains() []domain {
 			more = append(more, realm)
 		}
 	}
+	for _, r := range f.realms {
+		more = slices.DeleteFunc(more, func(m string) bool { return m == r.Realm })
+		out = append(out, domain{Realm: r.Realm, Type: r.Type, Comment: r.Comment})
+	}
 	slices.Sort(more)
 	for _, realm := range more {
 		out = append(out, domain{Realm: realm, Type: "ldap"})
 	}
 	return out
+}
+
+// authURL answers access/openid/auth-url: the address of the realm's
+// provider, the fake's own /openid/authorize, with a state Proxmox VE keeps.
+func (f *Fake) authURL(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		answer(w, http.StatusBadRequest, nil)
+		return
+	}
+	realm, redirect := r.PostForm.Get("realm"), r.PostForm.Get("redirect-url")
+	i := slices.IndexFunc(f.realms, func(x Realm) bool { return x.Realm == realm && x.Type == "openid" })
+	if i < 0 || redirect == "" {
+		answer(w, http.StatusBadRequest, nil)
+		return
+	}
+	f.issued++
+	state := fmt.Sprintf("%s!pvefake%d", realm, f.issued)
+	f.openid[state] = &openidState{realm: realm, redirect: redirect}
+	q := url.Values{"state": {state}, "redirect_uri": {redirect}, "client_id": {"pve"}, "response_type": {"code"}}
+	answer(w, http.StatusOK, "https://"+r.Host+"/openid/authorize?"+q.Encode())
+}
+
+// authorize is the realm's provider: it signs the realm's user in at once
+// and sends the browser back with a code.
+func (f *Fake) authorize(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	state := r.URL.Query().Get("state")
+	st, ok := f.openid[state]
+	if !ok {
+		http.Error(w, "unknown state", http.StatusBadRequest)
+		return
+	}
+	f.issued++
+	st.code = fmt.Sprintf("code%d", f.issued)
+	back, err := url.Parse(st.redirect)
+	if err != nil {
+		http.Error(w, "bad redirect", http.StatusBadRequest)
+		return
+	}
+	q := back.Query()
+	q.Set("state", state)
+	q.Set("code", st.code)
+	back.RawQuery = q.Encode()
+	http.Redirect(w, r, back.String(), http.StatusFound)
+}
+
+// openidLogin answers access/openid/login: the code of the state, with the
+// redirect of auth-url, gets a ticket of the realm's user, once.
+func (f *Fake) openidLogin(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		answer(w, http.StatusBadRequest, nil)
+		return
+	}
+	state := r.PostForm.Get("state")
+	st, ok := f.openid[state]
+	delete(f.openid, state)
+	if !ok || st.code == "" || r.PostForm.Get("code") != st.code || r.PostForm.Get("redirect-url") != st.redirect {
+		answer(w, http.StatusUnauthorized, nil)
+		return
+	}
+	i := slices.IndexFunc(f.realms, func(x Realm) bool { return x.Realm == st.realm })
+	u, ok := f.users[f.realms[i].User]
+	if !ok {
+		answer(w, http.StatusUnauthorized, nil)
+		return
+	}
+	f.issue(w, u)
 }
 
 func answer(w http.ResponseWriter, status int, data any) {

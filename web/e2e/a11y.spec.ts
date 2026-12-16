@@ -55,6 +55,8 @@ test('the sign-in page, and the session ended over a page', async ({ page, conte
   await page.goto('/routes')
   await expect(page.getByRole('heading', { level: 1, name: 'Sign in to pco' })).toBeVisible()
   await audit(page, 'the sign-in page')
+  await page.getByText('Use an API token', { exact: true }).click()
+  await audit(page, 'the sign-in page with the token open')
 
   await signIn(page, pco, '/routes')
   await context.clearCookies({ name: 'PVEAuthCookie' })

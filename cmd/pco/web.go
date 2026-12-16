@@ -10,6 +10,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"syscall"
@@ -68,6 +69,17 @@ func (a *app) webCmd() *cobra.Command {
 			"port 8643 unless PCO_WEB_LISTEN names another, and refuses to start on any other address.\n" +
 			"root@pam signs in with its password as on the page of Proxmox VE; PCO_WEB_ALLOW_ROOT=0\n" +
 			"refuses it.\n\n" +
+			"How users sign in, from the same file:\n" +
+			"  PCO_WEB_SIGNIN            the ways that are on, comma separated, of ticket, password,\n" +
+			"                            openid, oidc and token (default on a node ticket,token,openid,\n" +
+			"                            in the appliance password,token,openid, and oidc once set up)\n" +
+			"  PCO_WEB_READER_PRIVILEGE  the privilege on / of a reader (default Sys.Audit)\n" +
+			"  PCO_WEB_ADMIN_PRIVILEGE   the privilege on / of an admin (default Sys.Modify)\n" +
+			"  PCO_WEB_OIDC_ISSUER       pco's own OpenID Connect provider, with PCO_WEB_OIDC_CLIENT_ID,\n" +
+			"                            PCO_WEB_OIDC_ADMIN_GROUPS and PCO_WEB_OIDC_READER_GROUPS; the\n" +
+			"                            client secret is the credential oidc-client-secret of the unit,\n" +
+			"                            or the file PCO_WEB_OIDC_CLIENT_SECRET_FILE names\n" +
+			"An openid realm of Proxmox VE needs no setting: its button is there while the realm is.\n\n" +
 			"pco-web.service runs it as the user pco-web, whom the daemon answers on its socket while\n" +
 			"the unit is installed; by hand, run it as root.",
 		Example: "  # By hand beside pco-web.service: on another port, with the files the unit reads\n" +
@@ -169,7 +181,168 @@ func (a *app) webAuth(f webFlags, cfg web.Config) (*auth.Auth, error) {
 		return nil, err
 	}
 	c.Profile = store.ProfileHost
+	// The sign-ins at the API of the node's own pveproxy, an openid realm's
+	// or a password where it is turned on, present the same pin.
+	c.Login = auth.NewLogin(f.pveURL, auth.Trust{Pin: pin}, loginTimeout)
+	if err := a.signInConfig(&c, store.ProfileHost); err != nil {
+		return nil, err
+	}
 	return auth.New(auth.NewPVE(f.pveURL, pin, pveTimeout), c), nil
+}
+
+// signInConfig reads the ways to sign in of PCO_WEB_SIGNIN, the privileges
+// of the roles and pco's own OpenID Connect provider from the environment.
+func (a *app) signInConfig(c *auth.Config, profile string) error {
+	privs, err := a.webPrivileges()
+	if err != nil {
+		return err
+	}
+	c.Privileges = privs
+	if c.OIDC, err = a.oidcConfig(); err != nil {
+		return err
+	}
+	host := profile == store.ProfileHost
+	methods := splitList(a.getenv("PCO_WEB_SIGNIN"))
+	if len(methods) == 0 {
+		if host {
+			methods = []string{auth.MethodTicket, auth.MethodToken, auth.MethodOpenID}
+		} else {
+			methods = []string{auth.MethodPassword, auth.MethodToken, auth.MethodOpenID}
+		}
+		if c.OIDC != nil {
+			methods = append(methods, auth.MethodOIDC)
+		}
+	}
+	if err := auth.CheckMethods(methods, host, c.Login != nil, c.OIDC != nil); err != nil {
+		return fmt.Errorf("PCO_WEB_SIGNIN: %w", err)
+	}
+	c.Methods = methods
+	return nil
+}
+
+// privilegeForm is the name of a privilege of Proxmox VE, such as Sys.Audit.
+var privilegeForm = regexp.MustCompile(`^[A-Z][A-Za-z]*\.[A-Za-z.]+$`)
+
+// webPrivileges are the privileges at / of a reader and of an admin.
+func (a *app) webPrivileges() (auth.Privileges, error) {
+	p := auth.Privileges{
+		Reader: firstOf(a.getenv("PCO_WEB_READER_PRIVILEGE"), auth.DefaultReaderPrivilege),
+		Admin:  firstOf(a.getenv("PCO_WEB_ADMIN_PRIVILEGE"), auth.DefaultAdminPrivilege),
+	}
+	for name, v := range map[string]string{"PCO_WEB_READER_PRIVILEGE": p.Reader, "PCO_WEB_ADMIN_PRIVILEGE": p.Admin} {
+		if !privilegeForm.MatchString(v) {
+			return auth.Privileges{}, fmt.Errorf("%s is %q: want a privilege of Proxmox VE, such as Sys.Audit", name, v)
+		}
+	}
+	if p.Reader == p.Admin {
+		// every reader would be an admin
+		return auth.Privileges{}, fmt.Errorf("PCO_WEB_ADMIN_PRIVILEGE and PCO_WEB_READER_PRIVILEGE are both %q: an admin needs a privilege a reader does not have", p.Admin)
+	}
+	return p, nil
+}
+
+// oidcSecretName is the credential of the unit that holds the secret of
+// pco's client at the provider.
+const oidcSecretName = "oidc-client-secret"
+
+// oidcConfig is pco's own OpenID Connect provider, from PCO_WEB_OIDC_*; nil
+// without PCO_WEB_OIDC_ISSUER. The client secret is read from a file, the
+// unit's credential or PCO_WEB_OIDC_CLIENT_SECRET_FILE, never from the
+// environment itself, which other processes of the user may read.
+func (a *app) oidcConfig() (*auth.OIDCConfig, error) {
+	issuer := a.getenv("PCO_WEB_OIDC_ISSUER")
+	if issuer == "" {
+		for _, name := range []string{"PCO_WEB_OIDC_CLIENT_ID", "PCO_WEB_OIDC_ADMIN_GROUPS", "PCO_WEB_OIDC_READER_GROUPS"} {
+			if a.getenv(name) != "" {
+				return nil, fmt.Errorf("%s is set without PCO_WEB_OIDC_ISSUER", name)
+			}
+		}
+		return nil, nil
+	}
+	if a.getenv("PCO_WEB_OIDC_CLIENT_SECRET") != "" {
+		return nil, errors.New("PCO_WEB_OIDC_CLIENT_SECRET is not read: put the secret in a file, the credential " +
+			oidcSecretName + " of pco-web.service or PCO_WEB_OIDC_CLIENT_SECRET_FILE")
+	}
+	c := &auth.OIDCConfig{
+		Issuer:       issuer,
+		ClientID:     a.getenv("PCO_WEB_OIDC_CLIENT_ID"),
+		RedirectURL:  a.getenv("PCO_WEB_OIDC_REDIRECT_URL"),
+		Label:        a.getenv("PCO_WEB_OIDC_LABEL"),
+		UserClaim:    a.getenv("PCO_WEB_OIDC_USER_CLAIM"),
+		GroupsClaim:  a.getenv("PCO_WEB_OIDC_GROUPS_CLAIM"),
+		AdminGroups:  splitList(a.getenv("PCO_WEB_OIDC_ADMIN_GROUPS")),
+		ReaderGroups: splitList(a.getenv("PCO_WEB_OIDC_READER_GROUPS")),
+		Scopes:       strings.Fields(strings.ReplaceAll(a.getenv("PCO_WEB_OIDC_SCOPES"), ",", " ")),
+		MaxAge:       auth.DefaultOIDCMaxAge,
+	}
+	if len(c.Scopes) == 0 {
+		c.Scopes = auth.DefaultOIDCScopes
+	}
+	for _, d := range splitList(a.getenv("PCO_WEB_OIDC_EMAIL_DOMAINS")) {
+		c.EmailDomains = append(c.EmailDomains, strings.ToLower(strings.TrimPrefix(d, "@")))
+	}
+	if len(c.Label) > 40 {
+		return nil, errors.New("PCO_WEB_OIDC_LABEL is longer than 40 characters")
+	}
+	if v := a.getenv("PCO_WEB_OIDC_MAX_AGE"); v != "" {
+		d, err := time.ParseDuration(v)
+		if err != nil || d < 5*time.Minute || d > 24*time.Hour {
+			return nil, fmt.Errorf("PCO_WEB_OIDC_MAX_AGE is %q: want a duration from 5m to 24h, such as 8h", v)
+		}
+		c.MaxAge = d
+	}
+	secret, err := a.oidcSecret()
+	if err != nil {
+		return nil, err
+	}
+	c.ClientSecret = secret
+	if file := a.getenv("PCO_WEB_OIDC_CA_FILE"); file != "" {
+		roots, err := x509.SystemCertPool()
+		if err != nil || roots == nil {
+			roots = x509.NewCertPool()
+		}
+		data, err := os.ReadFile(file)
+		if err != nil {
+			return nil, fmt.Errorf("reading PCO_WEB_OIDC_CA_FILE: %w", err)
+		}
+		if !roots.AppendCertsFromPEM(data) {
+			return nil, fmt.Errorf("PCO_WEB_OIDC_CA_FILE %s holds no certificate that can be read", file)
+		}
+		c.Roots = roots
+	}
+	if err := c.Check(); err != nil {
+		return nil, err
+	}
+	return c, nil
+}
+
+// oidcSecret reads the client secret: the unit's credential, else the file
+// PCO_WEB_OIDC_CLIENT_SECRET_FILE names; none is a public client.
+func (a *app) oidcSecret() (string, error) {
+	file := a.getenv("PCO_WEB_OIDC_CLIENT_SECRET_FILE")
+	if creds := a.getenv("CREDENTIALS_DIRECTORY"); creds != "" {
+		if p := filepath.Join(creds, oidcSecretName); fileExists(p) {
+			file = p
+		}
+	}
+	if file == "" {
+		return "", nil
+	}
+	data, err := os.ReadFile(file)
+	if err != nil {
+		// The error names the file, not what it holds.
+		return "", fmt.Errorf("reading the client secret of the OpenID Connect provider: %w", err)
+	}
+	secret := strings.TrimSpace(string(data))
+	if secret == "" || strings.ContainsAny(secret, "\r\n") {
+		return "", fmt.Errorf("the client secret in %s is empty or more than one line", file)
+	}
+	return secret, nil
+}
+
+func fileExists(p string) bool {
+	_, err := os.Stat(p)
+	return err == nil
 }
 
 // authConfig is what the sessions are made with on a node and in the
@@ -247,6 +420,9 @@ func (a *app) applianceAuth(f webFlags, cfg web.Config) (*auth.Auth, error) {
 	trust := auth.Trust{Roots: roots, ServerName: api.ServerName}
 	c.Profile, c.Node = store.ProfileAppliance, api.Node
 	c.Login, c.AllowRoot = auth.NewLogin(api.URL, trust, loginTimeout), allowRoot
+	if err := a.signInConfig(&c, store.ProfileAppliance); err != nil {
+		return nil, err
+	}
 	return auth.New(auth.NewTrustedPVE(api.URL, trust, pveTimeout), c), nil
 }
 
