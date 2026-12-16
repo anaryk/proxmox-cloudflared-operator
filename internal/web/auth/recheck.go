@@ -31,9 +31,11 @@ func (a *Auth) Recheck(ctx context.Context, r *http.Request, id string) (Role, e
 		err  error
 	)
 	switch s.Principal.Method {
-	case MethodTicket, MethodPassword:
+	case MethodOIDC:
+		return s.Principal.Role, nil
+	case MethodTicket, MethodPassword, MethodOpenID:
 		ticket := cookieValue(r, ticketCookieName)
-		if s.Principal.Method == MethodPassword {
+		if withTicket(s.Principal.Method) {
 			ticket = LoginTicket(s.ticket).Ticket
 		}
 		if ticket == "" {

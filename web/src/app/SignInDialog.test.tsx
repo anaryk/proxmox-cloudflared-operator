@@ -31,11 +31,15 @@ test('signed in to Proxmox VE in another tab, the user goes on over the page wit
   store.clientHooks().unauthenticated({ ...unauthenticated, ticket: false })
   await flush()
   expect(screen.getByRole('heading', { name: 'Your session has ended' })).toBeTruthy()
-  expect(screen.getByRole('link', { name: 'Proxmox VE' }).getAttribute('target')).toBe('_blank')
-  expect(screen.getByText(/then come back and sign in here with its session; this page keeps what it shows/)).toBeTruthy()
+  expect(screen.getByText(/The page keeps what it shows/)).toBeTruthy()
+  // a first try without a session of Proxmox VE says where to make one
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in with Proxmox VE' }))
+  await flush()
+  expect(screen.getByRole('alert').textContent).toContain('This browser has no Proxmox VE session for')
+  expect(screen.getByRole('link', { name: 'Open Proxmox VE' }).getAttribute('target')).toBe('_blank')
 
   signedInElsewhere = true
-  fireEvent.click(screen.getByRole('button', { name: 'Sign in with the Proxmox VE session' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in with Proxmox VE' }))
   await flush()
   await flush()
   expect(store.get().signInNeeded).toBe(false)

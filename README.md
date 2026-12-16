@@ -1,8 +1,34 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="web/src/brand/logo-dark.svg">
+  <img alt="pco" src="web/src/brand/logo-light.svg" width="176" height="64">
+</picture>
+
 # pco
+
+[![ci](https://github.com/anaryk/proxmox-cloudflared-operator/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/anaryk/proxmox-cloudflared-operator/actions/workflows/ci.yml)
+[![release](https://img.shields.io/github/v/release/anaryk/proxmox-cloudflared-operator)](https://github.com/anaryk/proxmox-cloudflared-operator/releases)
+[![licence](https://img.shields.io/github/license/anaryk/proxmox-cloudflared-operator)](LICENSE)
+[![Go Report Card](https://goreportcard.com/badge/github.com/anaryk/proxmox-cloudflared-operator)](https://goreportcard.com/report/github.com/anaryk/proxmox-cloudflared-operator)
+[![docs](https://img.shields.io/badge/docs-anaryk.github.io-0f766e)](https://anaryk.github.io/proxmox-cloudflared-operator/)
+
 
 pco is a Cloudflare Tunnel operator for Proxmox VE. Tag a guest, list the
 hostnames it should serve in its Notes, and pco publishes them through a
 Cloudflare Tunnel.
+
+## Quick start
+
+On a Proxmox VE node, as root:
+
+1. Install and set up: `curl -fsSL https://raw.githubusercontent.com/anaryk/proxmox-cloudflared-operator/main/scripts/install.sh | bash`
+   asks for a [Cloudflare token](docs/cloudflare-token.md) and starts in observe-only mode.
+2. Tag a guest `cf-tunnel` and write `app.example.com -> :3000` in a `cf-tunnel` block of its Notes.
+3. `pco plan` shows what would change, `pco apply` publishes it, `pco status` shows the routes.
+
+The web interface is on port 8643 of the node. Sign in with your Proxmox VE session, an API token, an
+openid realm of Proxmox VE or an OpenID Connect provider of your own ([Web interface](docs/web-ui.md#signing-in)).
+[Settings](docs/settings.md) and the environment of the web interface in [Operations](docs/operations.md)
+are the configuration; the [FAQ](docs/faq.md) answers the usual questions.
 
 ## What it is
 
@@ -49,8 +75,10 @@ application.
   guest.
 - Says what it does and why, with `pco status`, `pco routes`, `pco diagnose <hostname>` and
   `pco doctor`.
-- Has a web interface on the node, where a Proxmox user signs in with their own login:
-  readers look at the routes, tunnels and traffic, and admins act on them.
+- Has a web interface on the node, where a Proxmox user signs in with their own login, the
+  session of Proxmox VE, a password, an API token or any OpenID Connect realm of Proxmox VE, or
+  through an OpenID Connect provider of its own: readers look at the routes, tunnels and
+  traffic, and admins act on them.
 - Installs on the node, or as an appliance, a container that holds pco and its connectors
   and leaves the node itself without them (see [Profiles](docs/profiles.md)).
 - Runs on every node of a cluster: each node serves its own connectors, and one node, the
@@ -86,8 +114,10 @@ checksum file are on the [releases page][releases].
 
 ## Status
 
-Early development. There is no release yet, and pco is not ready for production. The host
-profile, the appliance profile and the web interface are in the repository.
+pco is 0.x: the releases on the [releases page][releases] are signed and installable, and a
+minor release may still change a setting or a command; [CHANGELOG.md](CHANGELOG.md) says what
+changed and how to move. The host profile, the appliance profile and the web interface are in
+every release.
 
 pco runs on a node alone or on every node of a cluster. On a cluster the node that holds a
 lease on the cluster filesystem is the controller, the one that writes, and every node runs a
@@ -98,8 +128,8 @@ controller as a Proxmox HA resource if you choose.
 
 ## Install
 
-Once there is a release, the installer downloads the package, checks the signature of
-the checksum file and the checksum of the package, installs it, and starts the setup:
+The installer downloads the package of the latest release, checks the signature of the
+checksum file and the checksum of the package, installs it, and starts the setup:
 
     curl -fsSL https://raw.githubusercontent.com/anaryk/proxmox-cloudflared-operator/main/scripts/install.sh | bash
 
@@ -120,9 +150,9 @@ Run it as root on the node. The release key the script carries has the fingerpri
 `3D326CB52862A2E91C9919EFA98A1ED57B31F91B`, and it prints which key the signature was
 made with. [SECURITY.md](SECURITY.md#verifying-a-release) says how to check that key
 before the script runs, and how to verify a release by hand and install the package with
-`apt install ./pco_<version>_<arch>.deb`. Before the first release, `make snapshot`
-builds the packages from a checkout; it needs Go and network access, so build on another
-machine and copy the `.deb` to the node. Then run `pco setup`.
+`apt install ./pco_<version>_<arch>.deb`. To run a checkout, `make snapshot` builds the
+packages; it needs Go and network access, so build on another machine and copy the `.deb` to
+the node. Then run `pco setup`.
 [Quickstart](docs/quickstart.md) walks through all of it.
 
 ## A minimal example
@@ -143,6 +173,23 @@ Then, on a node where pco is set up:
 
 `app.example.com` now goes through the tunnel to port 3000 of the guest. A new install
 only observes until `pco apply`.
+
+## Signing in to the web interface
+
+A Proxmox VE user signs in with the session of Proxmox VE in the same browser, or an API token;
+an openid realm of the cluster gets a button of its own with no setting in pco. To sign in at
+an OpenID Connect provider of pco's own instead, with the role from its groups, add to
+`/etc/default/pco-web`:
+
+    PCO_WEB_OIDC_ISSUER=https://id.example.com
+    PCO_WEB_OIDC_CLIENT_ID=pco
+    PCO_WEB_OIDC_ADMIN_GROUPS=pco-admins
+    PCO_WEB_OIDC_READER_GROUPS=pco-readers
+    # Only the providers: no password or token on the page.
+    PCO_WEB_SIGNIN=openid,oidc
+
+with the client secret handed to the unit as the credential `oidc-client-secret`.
+[Web interface](docs/web-ui.md#signing-in) has every way and what it checks.
 
 ## Documentation
 
@@ -192,6 +239,11 @@ Go 1.26 builds it.
 The Makefile passes the build tag `nomsgpack`; see [Operations](docs/operations.md) for
 why. How a release is made is in [packaging/RELEASING.md][releasing], which the package
 does not ship, and how the site is built is in [site/README.md][site].
+
+## Contributing
+
+Issues and pull requests are welcome: [CONTRIBUTING.md](CONTRIBUTING.md) says what makes a change
+easy to take, and everyone follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Security
 

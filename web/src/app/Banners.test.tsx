@@ -7,7 +7,7 @@ import cluster from '../fixtures/cluster.json'
 import populated from '../fixtures/populated.json'
 import untagged from '../fixtures/untagged.json'
 import { appState, fakeStore } from '../test/store'
-import { Banners, bannersOf } from './Banners'
+import { Banners, bannersOf, foldOf } from './Banners'
 
 const now = Date.parse('2026-10-01T12:05:00Z')
 const st = populated as unknown as State
@@ -165,4 +165,18 @@ test('the reload banner after a hello of another version', async () => {
   store.notice({ kind: 'hello', data: { ...hello, version: 'v9.9.9' } })
   expect(await screen.findByText('pco was updated; reload to use it.')).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Reload' })).toBeTruthy()
+})
+
+test('on a phone the failures and one notice stay, the rest fold when there are two or more', () => {
+  const b = (key: string, tone: 'fail' | 'warn' | 'info') => ({ key, tone, text: key })
+  const keys = (x: { key: string }[]) => x.map((y) => y.key)
+  const four = foldOf([b('egress', 'fail'), b('held', 'warn'), b('confirm', 'warn'), b('approve', 'info')])
+  expect(keys(four.shown)).toEqual(['egress'])
+  expect(keys(four.folded)).toEqual(['held', 'confirm', 'approve'])
+  const noFail = foldOf([b('held', 'warn'), b('confirm', 'warn'), b('approve', 'info')])
+  expect(keys(noFail.shown)).toEqual(['held'])
+  expect(keys(noFail.folded)).toEqual(['confirm', 'approve'])
+  // one to fold is not worth a line of its own
+  expect(foldOf([b('held', 'warn'), b('approve', 'info')]).folded).toEqual([])
+  expect(foldOf([b('a', 'fail'), b('b', 'fail'), b('c', 'warn')]).folded).toEqual([])
 })

@@ -56,6 +56,11 @@ func (a *Auth) visibleFor(ctx context.Context, r *http.Request, s *Session) (Vis
 	if s.Principal.Role >= RoleAdmin {
 		return All, "", nil
 	}
+	if s.Principal.Method == MethodOIDC {
+		// A user of pco's own provider has no user in Proxmox VE to ask
+		// about: a reader sees every guest, as the provider's group says.
+		return All, "all", nil
+	}
 	now := a.cfg.Now()
 	if s.visible != nil && now.Sub(s.visibleAt) < visibleAge {
 		return byVMID(s.visible), s.visibleOf, nil
@@ -64,7 +69,7 @@ func (a *Auth) visibleFor(ctx context.Context, r *http.Request, s *Session) (Vis
 	switch s.Principal.Method {
 	case MethodTicket:
 		cred = Credential{Ticket: cookieValue(r, ticketCookieName)}
-	case MethodPassword:
+	case MethodPassword, MethodOpenID:
 		cred = LoginTicket(s.ticket)
 	}
 	vmids, err := a.pve.VisibleVMIDs(ctx, cred)

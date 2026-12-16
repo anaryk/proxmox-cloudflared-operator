@@ -250,7 +250,15 @@ interface Options {
   // node is the name of the node of the fake Proxmox VE, which its guests
   // are on and the appliance signs users in at.
   node: string
+  // sso adds the sign-ins at a provider: an OpenID realm of the fake Proxmox
+  // VE, whose user olga@sso is an admin, and pco's own single sign-on at the
+  // fake's provider, which signs in whoever comes in the group pco-admins.
+  sso: boolean
 }
+
+// The realm and the user of the OpenID sign-in of sso.
+const ssoRealm = { realm: 'sso', type: 'openid', comment: 'Company SSO', user: 'olga@sso' }
+const ssoUser = { user: 'olga@sso', privileges: { '/': ['Sys.Audit', 'Sys.Modify'] }, guests: [], tickets: [], tokens: [] }
 
 // The files that make pco web the appliance's: its profile, and the address
 // of net0, which it listens on.
@@ -276,9 +284,20 @@ interface Harness {
 
 // startHarness starts the fakes and pco web in dir, each added to procs as
 // it starts, so that whoever holds procs stops what started.
-async function startHarness(dir: string, procs: Proc[], { scenario, hsts, clock, appliance, node }: Options): Promise<Harness> {
-  writeFileSync(join(dir, 'users.json'), JSON.stringify(users))
-  const pve = new Proc('fakepve', ['-listen', '127.0.0.1:0', '-users', join(dir, 'users.json'), '-cert-dir', dir, '-web-cert', '-node', node])
+async function startHarness(dir: string, procs: Proc[], { scenario, hsts, clock, appliance, node, sso }: Options): Promise<Harness> {
+  writeFileSync(join(dir, 'users.json'), JSON.stringify(sso ? { users: [...users.users, ssoUser], realms: [ssoRealm] } : users))
+  const pve = new Proc('fakepve', [
+    '-listen',
+    '127.0.0.1:0',
+    '-users',
+    join(dir, 'users.json'),
+    '-cert-dir',
+    dir,
+    '-web-cert',
+    '-node',
+    node,
+    ...(sso ? ['-oidc-client', 'pco-e2e'] : []),
+  ])
   procs.push(pve)
   const pveURL = await pve.start((l) => (l.message === 'serving' ? String(l.url) : undefined))
 
@@ -312,7 +331,19 @@ async function startHarness(dir: string, procs: Proc[], { scenario, hsts, clock,
     const p = new Proc(
       'pco',
       ['--socket', socket, 'web', '--listen', host, '--cert', join(dir, 'tls.crt'), '--key', join(dir, 'tls.key'), '--pin', join(dir, 'pveproxy.crt'), '--pve-url', pveURL, ...webArgs],
-      hsts ? { PCO_WEB_HSTS: '1' } : {},
+      {
+        ...(hsts ? { PCO_WEB_HSTS: '1' } : {}),
+        ...(sso
+          ? {
+              PCO_WEB_OIDC_ISSUER: `${new URL(pveURL).origin}/oidc`,
+              PCO_WEB_OIDC_CLIENT_ID: 'pco-e2e',
+              PCO_WEB_OIDC_CLIENT_SECRET_FILE: join(dir, 'oidc-client-secret'),
+              PCO_WEB_OIDC_CA_FILE: join(dir, 'pveproxy.crt'),
+              PCO_WEB_OIDC_ADMIN_GROUPS: 'pco-admins',
+              PCO_WEB_OIDC_LABEL: 'Example ID',
+            }
+          : {}),
+      },
     )
     procs.push(p)
     // pco web reads the profile as it starts, and only then: the files are
@@ -388,7 +419,10 @@ async function guard(context: BrowserContext, origin: string, watch: Watch): Pro
         (h) => {
           const cors = Object.keys(h).filter((k) => k.startsWith('access-control-'))
           if (cors.length > 0) problems.push(`answer on ${res.url()}: ${cors.join(', ')}`)
-          if (h['content-security-policy'] !== contentSecurityPolicy) problems.push(`answer on ${res.url()}: the policy ${h['content-security-policy']}`)
+          // A redirect renders nothing for a policy to hold, and WebKit hands
+          // over its headers without the policy pco web sent with it.
+          const redirect = res.status() >= 300 && res.status() < 400
+          if (!redirect && h['content-security-policy'] !== contentSecurityPolicy) problems.push(`answer on ${res.url()}: the policy ${h['content-security-policy']}`)
         },
         () => undefined, // the page went before its headers were read
       ),
@@ -408,13 +442,14 @@ export const test = base.extend<Options & Fixtures & { harness: Harness }>({
   clock: ['', { option: true }],
   appliance: [false, { option: true }],
   node: ['pve1', { option: true }],
-  harness: async ({ scenario, hsts, clock, appliance, node }, provide, testInfo) => {
+  sso: [false, { option: true }],
+  harness: async ({ scenario, hsts, clock, appliance, node, sso }, provide, testInfo) => {
     // A unix socket needs a short path, which the test's own directory may
     // not have.
     const dir = mkdtempSync(join(tmpdir(), 'pco-e2e-'))
     const procs: Proc[] = []
     try {
-      await provide(await startHarness(dir, procs, { scenario, hsts, clock, appliance, node }))
+      await provide(await startHarness(dir, procs, { scenario, hsts, clock, appliance, node, sso }))
     } finally {
       if (testInfo.status !== testInfo.expectedStatus) {
         for (const p of procs) await testInfo.attach(`${p.name}.log`, { body: p.output, contentType: 'text/plain' })

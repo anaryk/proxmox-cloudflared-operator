@@ -22,6 +22,20 @@
 // appliance; "totp" (a code that never changes), "recovery" (codes good once)
 // or "webauthn": true give it a second factor.
 //
+// "realms" add realms of other types; an openid realm signs its "user" in at
+// once through a provider of the fake's own, as soon as the browser comes:
+//
+//	"realms": [{"realm": "sso", "type": "openid", "comment": "Company SSO", "user": "olga@sso"}]
+//
+// With -oidc-client the fake is an OpenID Connect provider too, for pco's own
+// sign-in at a provider: its issuer is https://<listen>/oidc, it signs in at
+// once whoever comes as alice of the group pco-admins, and the secret of the
+// client is written to oidc-client-secret in the directory:
+//
+//	PCO_WEB_OIDC_ISSUER=https://127.0.0.1:8006/oidc PCO_WEB_OIDC_CLIENT_ID=pco-dev \
+//	PCO_WEB_OIDC_CLIENT_SECRET_FILE=/tmp/fakepve/oidc-client-secret \
+//	PCO_WEB_OIDC_CA_FILE=/tmp/fakepve/pveproxy.crt PCO_WEB_OIDC_ADMIN_GROUPS=pco-admins pco web ...
+//
 // The certificate is made at start and written to pveproxy.crt in the
 // directory; its key stays in memory. With -web-cert a second one, for pco
 // web to serve, is written there as tls.crt and tls.key, as setup writes
@@ -30,8 +44,10 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/pem"
 	"errors"
 	"flag"
@@ -41,11 +57,13 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
 	"github.com/rs/zerolog"
 
+	"github.com/anaryk/proxmox-cloudflared-operator/internal/web/oidcfake"
 	"github.com/anaryk/proxmox-cloudflared-operator/internal/web/pvefake"
 )
 
@@ -73,6 +91,7 @@ func run() error {
 	certDir := flag.String("cert-dir", "", "directory to write the certificate to, as pveproxy.crt")
 	node := flag.String("node", "pve1", "the node the guests are on")
 	webCert := flag.Bool("web-cert", false, "also write a certificate and key for pco web, as tls.crt and tls.key")
+	oidcClient := flag.String("oidc-client", "", "also serve an OpenID Connect provider at /oidc for this client id")
 	flag.Parse()
 	if *users == "" || *certDir == "" {
 		return errors.New("-users and -cert-dir are required")
@@ -103,20 +122,30 @@ func run() error {
 		}
 	}
 
+	ln, err := net.Listen("tcp", *listen)
+	if err != nil {
+		return err
+	}
+	var idp http.Handler
+	if *oidcClient != "" {
+		if idp, err = serveIDP(*certDir, "https://"+ln.Addr().String()+"/oidc", *oidcClient); err != nil {
+			return err
+		}
+	}
 	log := zerolog.New(os.Stdout).With().Timestamp().Logger()
 	srv := &http.Server{
 		ReadHeaderTimeout: 10 * time.Second,
 		TLSConfig:         &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{pair}},
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			sw := &statusWriter{ResponseWriter: w, status: http.StatusOK}
-			fake.ServeHTTP(sw, r)
+			if idp != nil && strings.HasPrefix(r.URL.Path, "/oidc/") {
+				idp.ServeHTTP(sw, r)
+			} else {
+				fake.ServeHTTP(sw, r)
+			}
 			// No header and no query: they carry the tickets and tokens.
 			log.Info().Str("method", r.Method).Str("path", r.URL.EscapedPath()).Int("status", sw.status).Msg("request")
 		}),
-	}
-	ln, err := net.Listen("tcp", *listen)
-	if err != nil {
-		return err
 	}
 	log.Info().Str("url", "https://"+ln.Addr().String()+"/api2/json").Str("pin", certFile).Msg("serving")
 
@@ -133,6 +162,20 @@ func run() error {
 		return err
 	}
 	return <-stopped
+}
+
+// serveIDP makes the provider at issuer for client, and writes the secret of
+// the client to oidc-client-secret in dir.
+func serveIDP(dir, issuer, client string) (http.Handler, error) {
+	b := make([]byte, 24)
+	if _, err := rand.Read(b); err != nil {
+		return nil, err
+	}
+	secret := base64.RawURLEncoding.EncodeToString(b)
+	if err := os.WriteFile(filepath.Join(dir, "oidc-client-secret"), []byte(secret+"\n"), 0o600); err != nil {
+		return nil, err
+	}
+	return oidcfake.New(issuer, client, secret, nil)
 }
 
 // writeWebCert writes a certificate for pco web and its key, made for the

@@ -6,14 +6,10 @@ import { type AppStore, appStore, StoreProvider, useApp } from '../api/store'
 import { Skeleton } from '../components/Skeleton'
 import { ToastProvider } from '../components/Toast'
 import { SignIn } from '../pages/SignIn'
+import { nextOf } from './next'
 import { navigate, useLocation, useView } from './router'
 import { Shell } from './Shell'
 
-// nextOf is where to go after the sign-in: a path of this page, nothing else.
-export function nextOf(search: string): string {
-  const next = new URLSearchParams(search).get('next') ?? ''
-  return next.startsWith('/') && !next.startsWith('//') && !next.startsWith('/\\') && !next.startsWith('/signin') ? next : '/'
-}
 
 function Root() {
   const auth = useApp((s) => s.auth)

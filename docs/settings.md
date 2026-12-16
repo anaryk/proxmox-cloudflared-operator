@@ -332,6 +332,9 @@ it, through the environment of its unit, and by the commands of its certificate:
 | More host names it answers to | `PCO_WEB_HOSTS` | After `systemctl restart pco-web` |
 | Strict-Transport-Security | `PCO_WEB_HSTS` | After `systemctl restart pco-web` |
 | Whether `root@pam` may sign in with a password, in the appliance | `PCO_WEB_ALLOW_ROOT` | After `systemctl restart pco-web` |
+| The ways to sign in that are on | `PCO_WEB_SIGNIN` | After `systemctl restart pco-web` |
+| The privileges on `/` of a reader and of an admin | `PCO_WEB_READER_PRIVILEGE`, `PCO_WEB_ADMIN_PRIVILEGE` | After `systemctl restart pco-web` |
+| pco's own OpenID Connect provider | `PCO_WEB_OIDC_ISSUER` and the other `PCO_WEB_OIDC_` settings | After `systemctl restart pco-web` |
 | The certificate: `ca`, `own` or `pveproxy` | `pco setup --web-cert`, and `pco web cert import` and `renew` | See [Files](files.md) |
 
 The variables are in the table of [Operations](operations.md#environment-variables).

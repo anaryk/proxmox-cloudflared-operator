@@ -442,7 +442,7 @@ describe('sign-in and sign-out', () => {
     expect(paths()).toEqual(['GET /api/session'])
     expect(again.get()).toMatchObject({ auth: 'signed-out', unauthenticated })
 
-    // "Sign in with the Proxmox VE session" clears it
+    // "Sign in with Proxmox VE" clears it
     replies.set('POST /api/session/ticket', ok(session))
     await again.signInTicket()
     expect(storages.session?.getItem('pco.signedOut')).toBeNull()

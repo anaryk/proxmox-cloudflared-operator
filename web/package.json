@@ -17,7 +17,8 @@
     "test": "vitest run",
     "licences": "node scripts/check-licences.mjs",
     "budget": "node scripts/size-budget.mjs",
-    "fixtures": "node scripts/fixtures.mjs"
+    "fixtures": "node scripts/fixtures.mjs",
+    "brand": "node scripts/brand-png.mjs"
   },
   "dependencies": {
     "d3-selection": "3.0.0",

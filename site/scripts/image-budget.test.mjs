@@ -100,3 +100,8 @@ test('images in code are not shown', () => {
     { alt: 'By label', src: 'images/e.png' },
   ])
 })
+
+test('the social preview of the repository, which no page shows', () => {
+  const result = check(site({ 'index.md': '# pco\n', 'images/social-preview.png': 1000 }))
+  assert.deepEqual(result, { problems: [], count: 1, weight: 1000 })
+})

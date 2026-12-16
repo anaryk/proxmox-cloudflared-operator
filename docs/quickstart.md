@@ -3,8 +3,6 @@
 This page takes a Proxmox VE node from nothing to one published hostname. Every
 command runs as root on the node.
 
-pco has no release yet, so the install section below says what to do before there is one.
-
 ## Before you start
 
 You need:
@@ -51,7 +49,7 @@ every node.
 
 ## Install
 
-Once there is a release, the installer downloads the package of your architecture,
+The installer downloads the package of your architecture,
 checks the signature of the checksum file against the release key it carries, checks
 the checksum of the package, installs it with apt and starts `pco setup`:
 
@@ -99,8 +97,7 @@ To check the signature and the checksum by hand instead, and install the package
 [SECURITY.md](https://github.com/anaryk/proxmox-cloudflared-operator/blob/main/SECURITY.md#by-hand)
 step by step.
 
-Before the first release there is nothing to download. Build the packages from a
-checkout of the repository instead:
+To run a checkout of the repository instead of a release, build the packages from it:
 
     make snapshot
     apt install ./dist/pco_*_amd64.deb

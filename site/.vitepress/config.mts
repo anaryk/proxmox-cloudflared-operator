@@ -139,26 +139,47 @@ function packagesOfSite(): Plugin {
   }
 }
 
-// The mark of the web interface, in the orange of traffic of each theme.
-function mark(tile: string): string {
-  const svg =
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 22">' +
-    `<rect x="1" y="1" width="20" height="20" rx="5" fill="${tile}"/>` +
-    '<circle cx="6.5" cy="11" r="2.3" fill="#fff"/>' +
-    '<path d="M9.5 11h6.2M13 7.8l3.2 3.2-3.2 3.2" fill="none" stroke="#fff" stroke-width="2.1" ' +
-    'stroke-linecap="round" stroke-linejoin="round"/></svg>'
-  return 'data:image/svg+xml,' + encodeURIComponent(svg)
+// The mark of pco, web/src/brand/mark.svg, as a data: URL: the tile is the
+// same teal in both themes.
+const mark =
+  'data:image/svg+xml,' + encodeURIComponent(readFileSync(new URL('../../web/src/brand/mark.svg', import.meta.url), 'utf8'))
+
+const siteURL = 'https://anaryk.github.io/proxmox-cloudflared-operator/'
+// The picture of a link to the site: the logo and what pco is, 1280 by 640.
+const socialPreview = 'https://raw.githubusercontent.com/anaryk/proxmox-cloudflared-operator/main/docs/images/social-preview.png'
+const site = {
+  description:
+    'pco publishes the virtual machines and containers of Proxmox VE through Cloudflare Tunnel with cloudflared: tag a guest, list its hostnames, and pco keeps the tunnel and DNS in line.',
 }
 
 export default defineConfig({
   lang: 'en-GB',
   title: 'pco',
-  description: 'A Cloudflare Tunnel operator for Proxmox VE',
+  description: site.description,
   base: '/proxmox-cloudflared-operator/',
   srcDir: '../docs',
   cleanUrls: true,
-  sitemap: { hostname: 'https://anaryk.github.io/proxmox-cloudflared-operator/' },
-  head: [['link', { rel: 'icon', type: 'image/svg+xml', href: mark('#ea7317') }]],
+  sitemap: { hostname: siteURL },
+  head: [
+    ['link', { rel: 'icon', type: 'image/svg+xml', href: mark }],
+    ['meta', { name: 'keywords', content: 'Proxmox VE, Cloudflare Tunnel, cloudflared, operator, zero trust, homelab, self-hosted, LXC, DNS' }],
+    ['meta', { property: 'og:type', content: 'website' }],
+    ['meta', { property: 'og:site_name', content: 'pco' }],
+    ['meta', { property: 'og:image', content: socialPreview }],
+    ['meta', { name: 'twitter:card', content: 'summary_large_image' }],
+    ['meta', { name: 'twitter:image', content: socialPreview }],
+  ],
+  // The title and description of each page, and its address, for the cards of links and for search engines.
+  transformPageData(page) {
+    const url = siteURL + page.relativePath.replace(/(^|\/)index\.md$/, '$1').replace(/\.md$/, '')
+    page.frontmatter.head ??= []
+    page.frontmatter.head.push(
+      ['link', { rel: 'canonical', href: url }],
+      ['meta', { property: 'og:url', content: url }],
+      ['meta', { property: 'og:title', content: page.title ? `${page.title} | pco` : 'pco' }],
+      ['meta', { property: 'og:description', content: page.description || site.description }],
+    )
+  },
 
   markdown,
 
@@ -170,7 +191,7 @@ export default defineConfig({
   },
 
   themeConfig: {
-    logo: { light: mark('#ea7317'), dark: mark('#f3862a'), alt: '' },
+    logo: { light: mark, dark: mark, alt: '' },
     nav,
     sidebar,
     outline: { level: [2, 3], label: 'On this page' },

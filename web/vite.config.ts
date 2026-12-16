@@ -30,13 +30,17 @@ export default defineConfig({
       },
     }),
     // VITE_MOCK=1 npm run dev: the development server answers /api from the
-    // fixtures, VITE_MOCK_STATE names the state (src/api/mock.ts).
-    process.env.VITE_MOCK === '1' && mockApi(process.env.VITE_MOCK_STATE),
+    // fixtures, VITE_MOCK_STATE names the state and VITE_MOCK_SIGNIN a sign-in
+    // to start at (src/api/mock.ts).
+    process.env.VITE_MOCK === '1' && mockApi(process.env.VITE_MOCK_STATE, process.env.VITE_MOCK_SIGNIN),
   ],
   build: {
     outDir: dist,
     emptyOutDir: true,
     assetsDir: 'assets',
+    // The icons of index.html stay files: the policy of pco web allows images from itself only,
+    // not data: URLs.
+    assetsInlineLimit: (file) => (file.includes('/src/brand/') ? false : undefined),
     target: ['chrome120', 'edge120', 'firefox115', 'safari17'],
     cssCodeSplit: true,
     modulePreload: { polyfill: false },

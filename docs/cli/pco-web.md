@@ -26,6 +26,22 @@ port 8643 unless PCO_WEB_LISTEN names another, and refuses to start on any other
 root@pam signs in with its password as on the page of Proxmox VE; PCO_WEB_ALLOW_ROOT=0
 refuses it.
 
+How users sign in, from the same file:
+
+```text
+PCO_WEB_SIGNIN            the ways that are on, comma separated, of ticket, password,
+                          openid, oidc and token (default on a node ticket,token,openid,
+                          in the appliance password,token,openid, and oidc once set up)
+PCO_WEB_READER_PRIVILEGE  the privilege on / of a reader (default Sys.Audit)
+PCO_WEB_ADMIN_PRIVILEGE   the privilege on / of an admin (default Sys.Modify)
+PCO_WEB_OIDC_ISSUER       pco's own OpenID Connect provider, with PCO_WEB_OIDC_CLIENT_ID,
+                          PCO_WEB_OIDC_ADMIN_GROUPS and PCO_WEB_OIDC_READER_GROUPS; the
+                          client secret is the credential oidc-client-secret of the unit,
+                          or the file PCO_WEB_OIDC_CLIENT_SECRET_FILE names
+```
+
+An openid realm of Proxmox VE needs no setting: its button is there while the realm is.
+
 pco-web.service runs it as the user pco-web, whom the daemon answers on its socket while
 the unit is installed; by hand, run it as root.
 

@@ -49,7 +49,7 @@ func (a *Auth) Require(min Role) gin.HandlerFunc {
 			return
 		}
 		if s.Principal.Role < min {
-			refuse(c, http.StatusForbidden, wire.Error{Error: "your role cannot do this: it needs Sys.Modify on /", Code: wire.CodeForbidden, Missing: "Sys.Modify"})
+			refuse(c, http.StatusForbidden, wire.Error{Error: "your role cannot do this: it needs " + a.privs.Admin + " on /", Code: wire.CodeForbidden, Missing: a.privs.Admin})
 			return
 		}
 		s = a.seen(c, s)
