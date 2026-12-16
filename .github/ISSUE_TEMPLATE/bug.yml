@@ -1,0 +1,43 @@
+name: Bug
+description: pco does something wrong, or not what its documentation says.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to see it
+      description: The smallest Notes, settings or commands that show it. Leave real tokens and anything from /etc/pve/priv/pco out.
+  - type: input
+    id: version
+    attributes:
+      label: Version of pco
+      description: What `pco version` prints.
+    validations:
+      required: true
+  - type: dropdown
+    id: profile
+    attributes:
+      label: Profile
+      options: [host, appliance]
+    validations:
+      required: true
+  - type: input
+    id: pve
+    attributes:
+      label: Version of Proxmox VE
+      placeholder: "9.1.4"
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: pco doctor and pco status
+      description: Their output, with names you would rather not share replaced.
+      render: text
