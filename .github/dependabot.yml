@@ -14,6 +14,11 @@ updates:
     labels: [dependencies, go]
     commit-message:
       prefix: build
+    ignore:
+      # pflag 1.1 prints bool flags as --flag[=true|false], which changes every help text and
+      # docs/cli; take it on purpose, with the reference regenerated, not in a group.
+      - dependency-name: github.com/spf13/pflag
+        update-types: ["version-update:semver-minor"]
     groups:
       go-minor-patch:
         applies-to: version-updates
@@ -30,6 +35,19 @@ updates:
     labels: [dependencies, javascript, web]
     commit-message:
       prefix: web
+    # Majors that cannot be taken yet; drop a line once its reason is gone.
+    ignore:
+      # eslint-plugin-jsx-a11y 6.10.2, the latest, supports eslint 9 at most.
+      - dependency-name: eslint
+        update-types: [version-update:semver-major]
+      - dependency-name: "@eslint/js"
+        update-types: [version-update:semver-major]
+      # typescript-eslint 8.76, the latest, supports TypeScript below 6.1.
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
+      # The types follow the Node of the page's build, 22 (engines in package.json).
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]
     groups:
       web-minor-patch:
         applies-to: version-updates
