@@ -1,7 +1,18 @@
 {
   "schemaVersion": 1,
-  "updated": "2026-12-09",
+  "updated": "2026-12-23",
   "versions": [
+    {
+      "version": "2026.12.2",
+      "amd64": {
+        "url": "https://github.com/cloudflare/cloudflared/releases/download/2026.12.2/cloudflared-linux-amd64.deb",
+        "sha256": "a260a36f2ca67f64f71c8cdfda0e1c7a5c8bc32c6da0bb186f4a3e4481a11ac9"
+      },
+      "arm64": {
+        "url": "https://github.com/cloudflare/cloudflared/releases/download/2026.12.2/cloudflared-linux-arm64.deb",
+        "sha256": "4965447dd47f3a30d3a98cc6b2f17e3bdacf2576d7a987a934b38986397caa33"
+      }
+    },
     {
       "version": "2026.12.0",
       "amd64": {
